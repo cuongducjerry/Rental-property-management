@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// Security Rules cho SmartTro.
+// Dan noi dung file nay vao Firebase Console > Firestore Database > Rules > Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMe(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Chi cac truong trong danh sach [keys] bi thay doi.
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // ---------------- USERS ----------------
+    // Moi nguoi dung da dang nhap duoc doc ho so (nguoi thue can doc bang gia,
+    // vi tri, tai khoan ngan hang cua chu tro).
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if isMe(uid);
+      // Tu sua ho so cua minh, hoac chu tro go nguoi thue khoi phong (tra phong).
+      allow update: if isMe(uid)
+        || (signedIn() && resource.data.landlordId == request.auth.uid
+            && onlyChanges(['landlordId', 'roomId']));
+      allow delete: if false;
+    }
+
+    // ---------------- ROOMS ----------------
+    match /rooms/{roomId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.landlordId == request.auth.uid;
+      allow delete: if signedIn() && resource.data.landlordId == request.auth.uid;
+      allow update: if signedIn() && (
+        // Chu tro sua phong cua minh.
+        resource.data.landlordId == request.auth.uid
+        // Nguoi thue vao phong trong bang ma moi.
+        || (resource.data.tenantId == null
+            && request.resource.data.tenantId == request.auth.uid
+            && onlyChanges(['tenantId', 'tenantName', 'tenantPhone', 'status']))
+      );
+    }
+
+    // ---------------- INVOICES ----------------
+    match /invoices/{invoiceId} {
+      allow read: if signedIn()
+        && (resource.data.landlordId == request.auth.uid
+            || resource.data.tenantId == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.landlordId == request.auth.uid;
+      allow delete: if signedIn() && resource.data.landlordId == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.landlordId == request.auth.uid
+        // Nguoi thue chi duoc bao "da chuyen khoan".
+        || (resource.data.tenantId == request.auth.uid
+            && request.resource.data.status == 'pending'
+            && onlyChanges(['status']))
+      );
+    }
+
+    // ---------------- ISSUES ----------------
+    match /issues/{issueId} {
+      allow read: if signedIn()
+        && (resource.data.landlordId == request.auth.uid
+            || resource.data.tenantId == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
+      allow update: if signedIn() && resource.data.landlordId == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // ---------------- NOTIFICATIONS ----------------
+    match /notifications/{id} {
+      allow read, delete: if signedIn() && resource.data.userId == request.auth.uid;
+      // Bat ky ai da dang nhap deu co the gui thong bao cho nguoi khac.
+      allow create: if signedIn();
+      allow update: if signedIn() && resource.data.userId == request.auth.uid
+        && onlyChanges(['read']);
+    }
+
+    // ---------------- CHAT ----------------
+    // chatId = "{landlordId}_{tenantId}" -> chi 2 nguoi trong cap moi doc/ghi.
+    match /chats/{chatId}/messages/{messageId} {
+      allow read: if signedIn() && request.auth.uid in chatId.split('_');
+      allow create: if signedIn() && request.auth.uid in chatId.split('_')
+        && request.resource.data.senderId == request.auth.uid;
+    }
+  }
+}

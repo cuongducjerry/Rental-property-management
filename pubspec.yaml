@@ -1,0 +1,40 @@
+name: smart_tro
+description: "SmartTro - Ung dung quan ly nha tro cho chu tro va nguoi thue (PRM393 Project)."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Firebase: xac thuc nguoi dung + co so du lieu Cloud Firestore
+  firebase_core: '>=4.0.0 <6.0.0'
+  firebase_auth: '>=6.0.0 <8.0.0'
+  cloud_firestore: '>=6.0.0 <8.0.0'
+
+  # Quan ly trang thai (State Management)
+  provider: ^6.1.2
+
+  # Luu tru cuc bo (ghi nho email, che do giao dien sang/toi)
+  shared_preferences: '>=2.3.0 <3.0.0'
+
+  # Thong bao cuc bo (Local Notification - LO7)
+  flutter_local_notifications: '>=20.0.0 <24.0.0'
+
+  # Ban do OpenStreetMap (khong can API key)
+  flutter_map: '>=7.0.0 <9.0.0'
+  latlong2: '>=0.9.1 <0.11.0'
+
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: '>=5.0.0 <7.0.0'
+
+flutter:
+  uses-material-design: true

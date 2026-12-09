@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "215986782451",
+    "project_id": "smart-tro-prm393",
+    "storage_bucket": "smart-tro-prm393.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:215986782451:android:d752c0bc2316bb3a5a3786",
+        "android_client_info": {
+          "package_name": "com.prm393.smart_tro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDSGIyr7e4oyZ6BRA0np7FpUTOVVeT6CVc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
