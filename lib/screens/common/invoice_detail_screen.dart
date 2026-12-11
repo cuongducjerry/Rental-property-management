@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -9,11 +10,13 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/formatters.dart';
+import '../../models/app_user.dart';
 import '../../models/invoice.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../providers/room_provider.dart';
 import '../../services/invoice_calculator.dart';
+import '../../services/sepay_service.dart';
 import '../../services/vietqr_service.dart';
 import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
@@ -34,6 +37,121 @@ class InvoiceDetailScreen extends StatefulWidget {
 class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   final _receiptKey = GlobalKey();
   bool _busy = false;
+  Timer? _sepayTimer;
+  bool _sepayChecking = false;
+  bool _manualSepayChecking = false;
+  String? _sepayError;
+
+  @override
+  void initState() {
+    super.initState();
+    _startSepayPolling();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkSepayOnce();
+    });
+  }
+
+  String _transferContentFor(Invoice invoice, AppUser? landlord) {
+    final useSepayPrefix = landlord != null &&
+        (landlord.sepayToken.trim().isNotEmpty || landlord.bankBin == '970415');
+    return VietQrService.buildTransferContent(
+      roomName: invoice.roomName,
+      month: invoice.month,
+      requireSepayPrefix: useSepayPrefix,
+    );
+  }
+
+  void _startSepayPolling() {
+    _sepayTimer?.cancel();
+    _sepayTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      _checkSepayOnce();
+    });
+  }
+
+  Future<void> _checkSepayOnce({bool manual = false}) async {
+    if (!mounted) return;
+    final invoice = context.read<InvoiceProvider>().invoiceById(widget.invoiceId);
+    final user = context.read<AuthProvider>().user;
+    final landlord = context.read<RoomProvider>().landlord ??
+        (user?.isLandlord == true ? user : null);
+
+    if (invoice != null && invoice.isPaid) {
+      _sepayTimer?.cancel();
+      return;
+    }
+
+    if (invoice == null || user == null || landlord == null) {
+      return;
+    }
+
+    if (landlord.sepayToken.trim().isEmpty || landlord.bankAccount.trim().isEmpty) {
+      return;
+    }
+    if (_sepayChecking) return;
+
+    _sepayChecking = true;
+    if (manual && mounted) {
+      setState(() => _manualSepayChecking = true);
+    }
+
+    try {
+      final transferContent = _transferContentFor(invoice, landlord);
+      final result = await SepayService.checkPayment(
+        sepayToken: landlord.sepayToken,
+        accountNumber: landlord.bankAccount,
+        expectedAmount: invoice.total,
+        transferContent: transferContent,
+      );
+      if (!mounted) return;
+
+      if (result.paid) {
+        _sepayTimer?.cancel();
+        final provider = context.read<InvoiceProvider>();
+        final error = user.isLandlord
+            ? await provider.confirmPaid(invoice, paymentMethod: 'transfer')
+            : await provider.tenantReportPaid(invoice);
+        if (!mounted) return;
+        if (error != null) {
+          setState(() => _sepayError = error);
+          showSnack(context, error, error: true);
+          _startSepayPolling();
+        } else {
+          setState(() => _sepayError = null);
+          showSnack(
+            context,
+            'SePay: Ngân hàng báo chuyển khoản thành công! Hóa đơn đã được thanh toán.',
+          );
+        }
+        return;
+      }
+
+      if (_sepayError != result.errorMessage) {
+        setState(() => _sepayError = result.errorMessage);
+      }
+
+      if (manual) {
+        if (result.errorMessage != null) {
+          showSnack(context, result.errorMessage!, error: true);
+        } else {
+          showSnack(
+            context,
+            'Chưa ghi nhận giao dịch khớp trên SePay. Vui lòng chờ vài giây rồi thử lại.',
+          );
+        }
+      }
+    } finally {
+      _sepayChecking = false;
+      if (manual && mounted) {
+        setState(() => _manualSepayChecking = false);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _sepayTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _run(Future<String?> Function() action, String successMessage) async {
     setState(() => _busy = true);
@@ -100,9 +218,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     final isLandlord = user.isLandlord;
     final landlord = isLandlord ? user : tenantsLandlord;
     final overdue = invoice.isOverdue();
-    final transferContent = VietQrService.sanitizeTransferContent(
-      '${invoice.roomName} ${invoice.month}',
-    );
+    final transferContent = _transferContentFor(invoice, landlord);
     final qrUrl = landlord == null
         ? null
         : VietQrService.buildQrUrl(
@@ -278,12 +394,6 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          const Text(
-                            'Dùng ứng dụng ngân hàng quét mã QR để chuyển khoản nhanh',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, color: Colors.grey),
-                          ),
-                          const SizedBox(height: 12),
                         ],
                         ListTile(
                           contentPadding: EdgeInsets.zero,
@@ -296,16 +406,29 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                             'Nội dung chuyển khoản: $transferContent',
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          trailing: IconButton(
-                            tooltip: 'Sao chép STK',
-                            icon: const AppSvgIcon(AppIcon.copy, size: 20),
-                            onPressed: () {
-                              final copyVal = landlord.bankAccount.isNotEmpty
-                                  ? landlord.bankAccount
-                                  : landlord.displayBankInfo;
-                              Clipboard.setData(ClipboardData(text: copyVal));
-                              showSnack(context, 'Đã sao chép STK: $copyVal');
-                            },
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Sao chép nội dung CK',
+                                icon: const Icon(Icons.assignment_outlined, size: 20),
+                                onPressed: () {
+                                  Clipboard.setData(ClipboardData(text: transferContent));
+                                  showSnack(context, 'Đã sao chép nội dung: $transferContent');
+                                },
+                              ),
+                              IconButton(
+                                tooltip: 'Sao chép STK',
+                                icon: const AppSvgIcon(AppIcon.copy, size: 20),
+                                onPressed: () {
+                                  final copyVal = landlord.bankAccount.isNotEmpty
+                                      ? landlord.bankAccount
+                                      : landlord.displayBankInfo;
+                                  Clipboard.setData(ClipboardData(text: copyVal));
+                                  showSnack(context, 'Đã sao chép STK: $copyVal');
+                                },
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -347,14 +470,19 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
               ],
             ],
             const SizedBox(height: 20),
-            ..._actions(context, invoice, isLandlord),
+            ..._actions(context, invoice, isLandlord, landlord),
           ],
         ),
       ),
     );
   }
 
-  List<Widget> _actions(BuildContext context, Invoice invoice, bool isLandlord) {
+  List<Widget> _actions(
+    BuildContext context,
+    Invoice invoice,
+    bool isLandlord,
+    AppUser? landlord,
+  ) {
     if (invoice.isPaid) {
       final methodLabel = invoice.paymentMethod == 'cash'
           ? 'Tiền mặt'
@@ -402,24 +530,55 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       ];
     }
 
+    final hasSepay = landlord != null &&
+        landlord.sepayToken.trim().isNotEmpty &&
+        landlord.bankAccount.trim().isNotEmpty;
+
     if (isLandlord) {
       return [
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            LoadingButton(
-              label: 'Xác nhận đã nhận chuyển khoản',
-              icon: AppIcon.qr,
-              loading: _busy,
-              onPressed: () => _run(
-                () => context.read<InvoiceProvider>().confirmPaid(
-                      invoice,
-                      paymentMethod: 'transfer',
-                    ),
-                'Đã xác nhận nhận chuyển khoản thành công',
+            if (hasSepay) ...[
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: _manualSepayChecking
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.sync, size: 20),
+                label: const Text(
+                  'Kiểm tra giao dịch SePay ngay',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                onPressed: (_busy || _manualSepayChecking)
+                    ? null
+                    : () => _checkSepayOnce(manual: true),
               ),
-            ),
-            const SizedBox(height: 10),
+              if (_sepayError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _sepayError!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+            ],
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 14),
@@ -495,26 +654,97 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       ];
     }
 
+    if (!hasSepay) {
+      return [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.grey.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
+          ),
+          child: const Text(
+            'Chủ trọ chưa bật đối soát tự động SePay. Vui lòng quét mã VietQR hoặc chuyển khoản đúng nội dung trên rồi báo chủ trọ xác nhận.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ];
+    }
+
+    final isVietinBank = landlord.bankBin == '970415';
+    final hasError = _sepayError != null;
+    final statusColorHex = hasError ? const Color(0xFFD97706) : const Color(0xFF2563EB);
+
     return [
-      LoadingButton(
-        label: 'Tôi đã chuyển khoản',
-        icon: AppIcon.qr,
-        loading: _busy,
-        onPressed: () async {
-          final provider = context.read<InvoiceProvider>();
-          final ok = await confirmDialog(
-            context,
-            title: 'Báo đã thanh toán?',
-            message:
-                'Xác nhận bạn đã chuyển khoản ${Formatters.vnd(invoice.total)} cho chủ trọ.',
-            confirmText: 'Đã chuyển khoản',
-          );
-          if (!ok || !mounted) return;
-          await _run(
-            () => provider.tenantReportPaid(invoice),
-            'Đã gửi thông báo chuyển khoản cho chủ trọ',
-          );
-        },
+      Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: statusColorHex.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: statusColorHex.withValues(alpha: 0.35)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (hasError)
+                  Icon(Icons.warning_amber_rounded, color: statusColorHex, size: 20)
+                else
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: statusColorHex,
+                    ),
+                  ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    hasError
+                        ? _sepayError!
+                        : 'Đang chờ giao dịch từ SePay (Tự động cập nhật)...',
+                    style: TextStyle(
+                      color: statusColorHex,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (isVietinBank) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Lưu ý VietinBank: giữ nguyên tiền tố SEVQR ở đầu nội dung chuyển khoản để SePay ghi nhận.',
+                style: TextStyle(
+                  color: statusColorHex,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _manualSepayChecking
+                    ? null
+                    : () => _checkSepayOnce(manual: true),
+                icon: _manualSepayChecking
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh, size: 18),
+                label: const Text('Kiểm tra ngay'),
+              ),
+            ),
+          ],
+        ),
       ),
     ];
   }

@@ -421,18 +421,20 @@ class FirestoreService {
   }
 
   Future<void> tenantReportPaid(Invoice invoice) async {
-    if (invoice.status != InvoiceStatus.unpaid) {
-      throw ServiceException('Hóa đơn không ở trạng thái chờ thanh toán.');
-    }
+    if (invoice.isPaid) return;
     final batch = _db.batch();
-    batch.update(_invoices.doc(invoice.id), {'status': InvoiceStatus.pending});
+    batch.update(_invoices.doc(invoice.id), {
+      'status': InvoiceStatus.paid,
+      'paymentMethod': 'transfer',
+      'paidAt': Timestamp.now(),
+    });
     batch.set(
       _notifications.doc(),
       _notificationData(
         userId: invoice.landlordId,
-        title: 'Người thuê báo đã thanh toán',
-        body: '${invoice.tenantName} (phòng ${invoice.roomName}) báo đã chuyển '
-            '${Formatters.vnd(invoice.total)} cho ${Formatters.monthLabel(invoice.month).toLowerCase()}.',
+        title: 'Thanh toán thành công (Chuyển khoản)',
+        body: '${invoice.tenantName} (phòng ${invoice.roomName}) đã thanh toán thành công '
+            '${Formatters.vnd(invoice.total)} (${Formatters.monthLabel(invoice.month).toLowerCase()}).',
         type: NotificationType.payment,
       ),
     );

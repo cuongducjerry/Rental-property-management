@@ -22,6 +22,7 @@ class AppUser {
   final String bankBin;
   final String bankAccount;
   final String bankOwner;
+  final String sepayToken;
   final DateTime createdAt;
 
   const AppUser({
@@ -43,6 +44,7 @@ class AppUser {
     this.bankBin = '',
     this.bankAccount = '',
     this.bankOwner = '',
+    this.sepayToken = '',
     required this.createdAt,
   });
 
@@ -81,6 +83,7 @@ class AppUser {
       bankBin: map['bankBin'] as String? ?? '',
       bankAccount: map['bankAccount'] as String? ?? '',
       bankOwner: map['bankOwner'] as String? ?? '',
+      sepayToken: map['sepayToken'] as String? ?? '',
       createdAt: readDate(map['createdAt']),
     );
   }
@@ -104,6 +107,7 @@ class AppUser {
       'bankBin': bankBin,
       'bankAccount': bankAccount,
       'bankOwner': bankOwner,
+      'sepayToken': sepayToken,
       'createdAt': Timestamp.fromDate(createdAt),
     };
   }

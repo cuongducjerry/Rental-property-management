@@ -25,6 +25,19 @@ class VietQrService {
     ).toString();
   }
 
+  static String buildTransferContent({
+    required String roomName,
+    required String month,
+    bool requireSepayPrefix = false,
+  }) {
+    final cleanMonth = month.trim().replaceAll('-', '');
+    final base = sanitizeTransferContent('${roomName.trim()} $cleanMonth');
+    if (requireSepayPrefix && !base.toUpperCase().startsWith('SEVQR')) {
+      return base.isEmpty ? 'SEVQR' : 'SEVQR $base';
+    }
+    return base;
+  }
+
   static String sanitizeTransferContent(String raw) {
     final ascii = _removeDiacritics(raw.trim());
     return ascii.replaceAll(RegExp(r'[^A-Za-z0-9\s\-_]'), '').trim();

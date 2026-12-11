@@ -27,6 +27,7 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
   late final TextEditingController _bankAccount;
   late final TextEditingController _bankOwner;
   late final TextEditingController _bankInfoFallback;
+  late final TextEditingController _sepayToken;
   String? _bankBin;
   LatLng? _location;
 
@@ -42,6 +43,7 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
     _bankAccount = TextEditingController(text: u.bankAccount);
     _bankOwner = TextEditingController(text: u.bankOwner);
     _bankInfoFallback = TextEditingController(text: u.bankInfo);
+    _sepayToken = TextEditingController(text: u.sepayToken);
     _bankBin = u.bankBin.isNotEmpty ? u.bankBin : null;
     if (u.hasLocation) _location = LatLng(u.latitude!, u.longitude!);
   }
@@ -57,6 +59,7 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
       _bankAccount,
       _bankOwner,
       _bankInfoFallback,
+      _sepayToken,
     ]) {
       c.dispose();
     }
@@ -92,6 +95,7 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
       'bankAccount': acc,
       'bankOwner': owner,
       'bankInfo': computedInfo,
+      'sepayToken': _sepayToken.text.trim(),
       'latitude': _location?.latitude,
       'longitude': _location?.longitude,
     });
@@ -216,6 +220,19 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Tên chủ tài khoản (không dấu)',
                     hintText: 'VD: NGUYEN VAN A',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _sepayToken,
+                  decoration: InputDecoration(
+                    labelText: 'SePay API Token (để tự động check tiền)',
+                    hintText: 'Dán SePay Token từ my.sepay.vn vào đây',
+                    helperText: _bankBin == '970415'
+                        ? 'VietinBank cần liên kết tại my.sepay.vn; app tự thêm tiền tố SEVQR vào nội dung CK.'
+                        : 'Cần liên kết STK tại my.sepay.vn để SePay nhận biến động số dư.',
+                    helperMaxLines: 2,
+                    prefixIcon: const Icon(Icons.vpn_key_outlined),
                   ),
                 ),
                 const SizedBox(height: 24),
