@@ -1,30 +1,29 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants.dart';
+import 'app_svg_icon.dart';
 
-// Tap hop cac widget nho dung lai o nhieu man hinh.
-
-/// Mau sac tuong ung voi tung trang thai.
 Color statusColor(String status) {
   switch (status) {
     case RoomStatus.occupied:
     case InvoiceStatus.paid:
     case IssueStatus.done:
-      return const Color(0xFF2E7D32); // Xanh la
+    case ContractStatus.active:
+      return const Color(0xFF15803D);
     case RoomStatus.maintenance:
-    case InvoiceStatus.pending: // 'pending' dung chung cho hoa don & su co
+    case InvoiceStatus.pending:
     case IssueStatus.processing:
-      return const Color(0xFFEF6C00); // Cam
+      return const Color(0xFFD97706);
     case InvoiceStatus.unpaid:
-      return const Color(0xFFC62828); // Do
+    case ContractStatus.ended:
+      return const Color(0xFFDC2626);
     case RoomStatus.vacant:
-      return const Color(0xFF1565C0); // Xanh duong
+      return const Color(0xFF2563EB);
     default:
-      return Colors.grey;
+      return const Color(0xFF64748B);
   }
 }
 
-/// Nhan trang thai dang vien bo tron.
 class StatusChip extends StatelessWidget {
   final String label;
   final Color color;
@@ -33,41 +32,60 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark ? Color.lerp(color, Colors.white, 0.35)! : color;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: isDark ? 0.22 : 0.12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
+        border: Border.all(color: fg.withValues(alpha: 0.45)),
       ),
       child: Text(
         label,
-        style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
+        style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w700),
       ),
     );
   }
 }
 
-/// Man hinh trong (khong co du lieu).
 class EmptyView extends StatelessWidget {
-  final IconData icon;
+  final AppIcon icon;
   final String message;
   final Widget? action;
 
-  const EmptyView({super.key, required this.icon, required this.message, this.action});
+  const EmptyView({
+    super.key,
+    required this.icon,
+    required this.message,
+    this.action,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.outline;
+    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 64, color: color),
-            const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center, style: TextStyle(color: color)),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+              child: AppSvgIcon(icon, size: 44, color: scheme.primary),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurface.withValues(alpha: 0.72),
+                  ),
+            ),
             if (action != null) ...[const SizedBox(height: 16), action!],
           ],
         ),
@@ -76,11 +94,10 @@ class EmptyView extends StatelessWidget {
   }
 }
 
-/// The thong ke tren Dashboard.
 class StatCard extends StatelessWidget {
   final String title;
   final String value;
-  final IconData icon;
+  final AppIcon icon;
   final Color color;
   final VoidCallback? onTap;
 
@@ -95,35 +112,73 @@ class StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: color.withValues(alpha: 0.15),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(height: 10),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  value,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.bold),
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          colors: [
+            scheme.surface,
+            color.withValues(alpha: isDark ? 0.12 : 0.05),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(
+          color: color.withValues(alpha: isDark ? 0.35 : 0.22),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: isDark ? 0.08 : 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: AppSvgIcon(icon, color: color, size: 20),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(title, style: Theme.of(context).textTheme.bodySmall),
-            ],
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                        ),
+                  ),
+                ),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurface.withValues(alpha: 0.72),
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -131,7 +186,6 @@ class StatCard extends StatelessWidget {
   }
 }
 
-/// Dong thong tin "Nhan: Gia tri".
 class InfoRow extends StatelessWidget {
   final String label;
   final String value;
@@ -148,10 +202,11 @@ class InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final style = TextStyle(
-      fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+      fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
       fontSize: bold ? 16 : 14,
-      color: valueColor,
+      color: valueColor ?? scheme.onSurface,
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -160,7 +215,13 @@ class InfoRow extends StatelessWidget {
         children: [
           Expanded(
             flex: 5,
-            child: Text(label, style: TextStyle(fontWeight: style.fontWeight)),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                color: scheme.onSurface.withValues(alpha: 0.72),
+              ),
+            ),
           ),
           Expanded(
             flex: 6,
@@ -172,7 +233,6 @@ class InfoRow extends StatelessWidget {
   }
 }
 
-/// Tieu de mot nhom noi dung.
 class SectionTitle extends StatelessWidget {
   final String text;
   final Widget? trailing;
@@ -182,16 +242,16 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+      padding: const EdgeInsets.fromLTRB(2, 18, 2, 8),
       child: Row(
         children: [
           Expanded(
             child: Text(
               text,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.2,
+                  ),
             ),
           ),
           if (trailing != null) trailing!,
@@ -201,12 +261,11 @@ class SectionTitle extends StatelessWidget {
   }
 }
 
-/// Nut bam co trang thai dang xu ly.
 class LoadingButton extends StatelessWidget {
   final String label;
   final bool loading;
   final VoidCallback? onPressed;
-  final IconData? icon;
+  final AppIcon? icon;
 
   const LoadingButton({
     super.key,
@@ -218,25 +277,32 @@ class LoadingButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return SizedBox(
       width: double.infinity,
       height: 50,
       child: FilledButton.icon(
         onPressed: loading ? null : onPressed,
         icon: loading
-            ? const SizedBox(
+            ? SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: scheme.onPrimary,
+                ),
               )
-            : Icon(icon ?? Icons.check),
+            : AppSvgIcon(
+                icon ?? AppIcon.check,
+                size: 18,
+                color: scheme.onPrimary,
+              ),
         label: Text(label),
       ),
     );
   }
 }
 
-/// Thanh loc dang ChoiceChip (Tat ca + cac trang thai).
 class FilterChipsBar extends StatelessWidget {
   final List<String> values;
   final String? selected;
@@ -254,7 +320,7 @@ class FilterChipsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 48,
+      height: 50,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -282,18 +348,19 @@ class FilterChipsBar extends StatelessWidget {
   }
 }
 
-/// Hien SnackBar thong bao ngan.
 void showSnack(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(message),
-      backgroundColor: error ? Theme.of(context).colorScheme.error : null,
-      behavior: SnackBarBehavior.floating,
-    ));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
 }
 
-/// Hop thoai xac nhan; tra ve true neu nguoi dung dong y.
 Future<bool> confirmDialog(
   BuildContext context, {
   required String title,
@@ -307,10 +374,15 @@ Future<bool> confirmDialog(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Hủy'),
+        ),
         FilledButton(
           style: destructive
-              ? FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error)
+              ? FilledButton.styleFrom(
+                  backgroundColor: Theme.of(ctx).colorScheme.error,
+                )
               : null,
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(confirmText),

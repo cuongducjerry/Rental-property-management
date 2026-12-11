@@ -5,6 +5,7 @@ import '../../core/formatters.dart';
 import '../../models/app_notification.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/firestore_service.dart';
+import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
 
 /// Nhan tin truc tiep giua chu tro va nguoi thue (realtime qua Firestore).
@@ -91,8 +92,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 final messages = snapshot.data!;
                 if (messages.isEmpty) {
                   return const EmptyView(
-                    icon: Icons.forum_outlined,
-                    message: 'Hãy gửi lời chào đầu tiên 👋',
+                    icon: AppIcon.chat,
+                    message: 'Hãy gửi lời chào đầu tiên',
                   );
                 }
                 // reverse: tin moi nhat nam o duoi cung.

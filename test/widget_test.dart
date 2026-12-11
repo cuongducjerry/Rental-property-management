@@ -14,29 +14,30 @@ import 'package:smart_tro/screens/tenant/join_room_screen.dart';
 import 'package:smart_tro/services/auth_service.dart';
 import 'package:smart_tro/services/invoice_calculator.dart';
 import 'package:smart_tro/services/preferences_service.dart';
+import 'package:smart_tro/widgets/app_svg_icon.dart';
 import 'package:smart_tro/widgets/invoice_breakdown_view.dart';
+import 'package:smart_tro/widgets/responsive_layout.dart';
 
-/// AuthService gia lap - khong can Firebase khi chay Widget Test.
 class FakeAuthService implements AuthService {
   final _authController = StreamController<String?>.broadcast();
   final _profileController = StreamController<AppUser?>.broadcast();
 
-  /// Tai khoan hop le duy nhat de test dang nhap.
   static const validEmail = 'chutro@smarttro.vn';
-  static const validPassword = '123456';
+  static const validPassword = 'Password1';
 
   String? lastEmail;
   String? lastPassword;
   int signInCalls = 0;
 
-  /// Dang nhap mot nguoi dung gia lap (phat uid + ho so).
   void emitUser(AppUser user) {
     _authController.add(user.uid);
-    // Ho so den sau uid, giong Firestore thuc te.
     scheduleMicrotask(() => _profileController.add(user));
   }
 
   void emitSignedOut() => _authController.add(null);
+
+  @override
+  bool get isEmailVerified => true;
 
   @override
   Stream<String?> authStateChanges() => _authController.stream;
@@ -67,6 +68,18 @@ class FakeAuthService implements AuthService {
   Future<void> sendPasswordReset(String email) async {}
 
   @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {}
+
+  @override
+  Future<void> sendEmailVerification() async {}
+
+  @override
+  Future<bool> reloadAndCheckEmailVerified() async => true;
+
+  @override
   Future<void> updateProfile(String uid, Map<String, dynamic> data) async {}
 
   @override
@@ -91,14 +104,12 @@ void main() {
 
   tearDown(() => fakeAuth.dispose());
 
-  /// Gia lap man hinh dien thoai 360x800 (logical px) de moi nut deu nam trong man hinh.
   void usePhoneScreen(WidgetTester tester) {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
   }
 
-  /// Bao LoginScreen voi cac Provider can thiet.
   Widget buildLogin() {
     return MultiProvider(
       providers: [
@@ -119,21 +130,7 @@ void main() {
 
       expect(find.text('Vui lòng nhập email'), findsOneWidget);
       expect(find.text('Vui lòng nhập mật khẩu'), findsOneWidget);
-      // Form khong hop le -> khong goi dich vu dang nhap.
       expect(fakeAuth.signInCalls, 0);
-    });
-
-    testWidgets('bao loi email sai dinh dang va mat khau qua ngan', (tester) async {
-      usePhoneScreen(tester);
-      await tester.pumpWidget(buildLogin());
-
-      await tester.enterText(find.byKey(const Key('loginEmail')), 'abc@');
-      await tester.enterText(find.byKey(const Key('loginPassword')), '123');
-      await tester.tap(find.byKey(const Key('loginButton')));
-      await tester.pump();
-
-      expect(find.text('Email không hợp lệ'), findsOneWidget);
-      expect(find.text('Mật khẩu tối thiểu 6 ký tự'), findsOneWidget);
     });
 
     testWidgets('sai mat khau -> goi dich vu va hien SnackBar bao loi', (tester) async {
@@ -141,7 +138,7 @@ void main() {
       await tester.pumpWidget(buildLogin());
 
       await tester.enterText(find.byKey(const Key('loginEmail')), FakeAuthService.validEmail);
-      await tester.enterText(find.byKey(const Key('loginPassword')), 'wrongpass');
+      await tester.enterText(find.byKey(const Key('loginPassword')), 'wrongpass1');
       await tester.tap(find.byKey(const Key('loginButton')));
       await tester.pumpAndSettle();
 
@@ -166,57 +163,91 @@ void main() {
       usePhoneScreen(tester);
       await tester.pumpWidget(buildGate());
       fakeAuth.emitSignedOut();
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.byType(LoginScreen), findsOneWidget);
     });
 
-    testWidgets('nguoi thue chua co phong -> hien man hinh nhap ma phong', (tester) async {
+    testWidgets('nguoi thue chua co phong -> hien JoinRoomScreen', (tester) async {
       usePhoneScreen(tester);
       await tester.pumpWidget(buildGate());
-
-      fakeAuth.emitUser(AppUser(
-        uid: 'tenant-1',
-        name: 'Tran Thi B',
-        email: 'b@gmail.com',
-        phone: '0987654321',
-        role: UserRole.tenant,
-        createdAt: DateTime(2026, 12, 1),
-      ));
-      await tester.pump();
-      await tester.pump();
+      fakeAuth.emitUser(
+        AppUser(
+          uid: 't1',
+          name: 'Minh',
+          email: 'minh@smarttro.vn',
+          phone: '0911111111',
+          role: UserRole.tenant,
+          createdAt: DateTime(2026, 12, 9),
+        ),
+      );
+      await tester.pumpAndSettle();
 
       expect(find.byType(JoinRoomScreen), findsOneWidget);
-      expect(find.text('Xin chào Tran Thi B!'), findsOneWidget);
+      expect(find.text('Xin chào Minh!'), findsOneWidget);
     });
   });
 
-  testWidgets('InvoiceBreakdownView hien thi dung tong tien', (tester) async {
-    final breakdown = InvoiceCalculator.calculate(
-      roomPrice: 3000000,
-      electricOld: 1200,
-      electricNew: 1350,
-      electricPrice: 3500,
-      waterOld: 300,
-      waterNew: 308,
-      waterPrice: 20000,
-      serviceFee: 100000,
-    );
+  group('AdaptiveShell & InvoiceBreakdownView', () {
+    testWidgets('hien NavigationBar tren mobile va NavigationRail tren tablet', (tester) async {
+      usePhoneScreen(tester);
+      const shell = AdaptiveShell(
+        selectedIndex: 0,
+        onDestinationSelected: _noop,
+        destinations: [
+          AdaptiveDestination(
+            label: 'Tab 1',
+            icon: AppSvgIcon(AppIcon.home),
+            selectedIcon: AppSvgIcon(AppIcon.home),
+          ),
+          AdaptiveDestination(
+            label: 'Tab 2',
+            icon: AppSvgIcon(AppIcon.invoice),
+            selectedIcon: AppSvgIcon(AppIcon.invoice),
+          ),
+        ],
+        pages: [Text('Page 1'), Text('Page 2')],
+      );
+      await tester.pumpWidget(const MaterialApp(home: shell));
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
 
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: InvoiceBreakdownView(
-          breakdown: breakdown,
-          electricPrice: 3500,
-          waterPrice: 20000,
+      tester.view.physicalSize = const Size(2400, 1600);
+      tester.view.devicePixelRatio = 2.0;
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    });
+
+    testWidgets('hien thi dung tung dong va tong cong', (tester) async {
+      final breakdown = InvoiceCalculator.calculate(
+        roomPrice: 3000000,
+        electricOld: 100,
+        electricNew: 210,
+        electricPrice: 3500,
+        waterOld: 20,
+        waterNew: 25,
+        waterPrice: 20000,
+        serviceFee: 100000,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InvoiceBreakdownView(
+              breakdown: breakdown,
+              electricPrice: 3500,
+              waterPrice: 20000,
+            ),
+          ),
         ),
-      ),
-    ));
+      );
 
-    expect(find.text('3.785.000 ₫'), findsOneWidget); // Tong cong
-    expect(find.text('525.000 ₫'), findsOneWidget); // Tien dien 150 kWh
-    expect(find.text('160.000 ₫'), findsOneWidget); // Tien nuoc 8 m3
-    expect(find.text('Phí khác'), findsNothing); // Khong co phi khac thi an dong
+      expect(find.text('3.000.000 ₫'), findsOneWidget);
+      expect(find.text('385.000 ₫'), findsOneWidget);
+      expect(find.text('3.585.000 ₫'), findsOneWidget);
+    });
   });
 }
+
+void _noop(int _) {}

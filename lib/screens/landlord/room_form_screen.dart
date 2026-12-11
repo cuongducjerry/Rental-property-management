@@ -5,9 +5,10 @@ import '../../core/constants.dart';
 import '../../core/validators.dart';
 import '../../models/room.dart';
 import '../../providers/room_provider.dart';
+import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/responsive_layout.dart';
 
-/// Them moi / chinh sua phong. Truyen [room] de vao che do sua.
 class RoomFormScreen extends StatefulWidget {
   final Room? room;
 
@@ -73,7 +74,6 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
         'electricIndex': int.parse(_electric.text.trim()),
         'waterIndex': int.parse(_water.text.trim()),
         'note': _note.text.trim(),
-        // Phong dang co nguoi thue thi giu nguyen trang thai "dang thue".
         if (!widget.room!.isOccupied) 'status': _status,
       });
     } else {
@@ -99,127 +99,147 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
     }
   }
 
-  Widget _numberField(TextEditingController c, String label, String? Function(String?) validator,
-      {String? suffix}) {
-    return TextFormField(
-      controller: c,
-      keyboardType: TextInputType.number,
-      decoration: InputDecoration(labelText: label, suffixText: suffix),
-      validator: validator,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final occupied = widget.room?.isOccupied ?? false;
     return Scaffold(
-      appBar: AppBar(title: Text(_isEdit ? 'Sửa phòng ${widget.room!.name}' : 'Thêm phòng')),
+      appBar: AppBar(title: Text(_isEdit ? 'Sửa phòng ${widget.room!.name}' : 'Thêm phòng mới')),
       body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              TextFormField(
-                controller: _name,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(labelText: 'Tên phòng', hintText: 'VD: P101'),
-                validator: (v) => Validators.required(v, field: 'Tên phòng'),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _numberField(
-                      _floor,
-                      'Tầng',
-                      (v) => Validators.nonNegativeInt(v, field: 'Tầng'),
+        child: ResponsiveCenter(
+          maxWidth: 720,
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                TextFormField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên / số phòng',
+                    hintText: 'VD: P101',
+                    prefixIcon: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: AppSvgIcon(AppIcon.room, size: 20),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _area,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(labelText: 'Diện tích', suffixText: 'm²'),
-                      validator: (v) => Validators.positiveDouble(v, field: 'Diện tích'),
+                  validator: (v) => Validators.required(v, field: 'Tên phòng'),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _floor,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Tầng'),
+                        validator: (v) => Validators.intRange(
+                          v,
+                          min: ValidationBounds.minFloor,
+                          max: ValidationBounds.maxFloor,
+                          field: 'Tầng',
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: _numberField(
-                      _price,
-                      'Giá thuê / tháng',
-                      (v) => Validators.positiveInt(v, field: 'Giá thuê'),
-                      suffix: '₫',
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _area,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Diện tích', suffixText: 'm²'),
+                        validator: (v) => Validators.positiveDouble(
+                          v,
+                          field: 'Diện tích',
+                          min: ValidationBounds.minArea,
+                          max: ValidationBounds.maxArea,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: _numberField(
-                      _maxPeople,
-                      'Số người tối đa',
-                      (v) => Validators.positiveInt(v, field: 'Số người'),
-                    ),
-                  ),
-                ],
-              ),
-              const SectionTitle('Chỉ số công tơ hiện tại'),
-              Row(
-                children: [
-                  Expanded(
-                    child: _numberField(
-                      _electric,
-                      'Số điện',
-                      (v) => Validators.nonNegativeInt(v, field: 'Số điện'),
-                      suffix: 'kWh',
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _numberField(
-                      _water,
-                      'Số nước',
-                      (v) => Validators.nonNegativeInt(v, field: 'Số nước'),
-                      suffix: 'm³',
-                    ),
-                  ),
-                ],
-              ),
-              if (_isEdit && !occupied) ...[
-                const SectionTitle('Trạng thái'),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: RoomStatus.vacant, label: Text('Còn trống')),
-                    ButtonSegment(value: RoomStatus.maintenance, label: Text('Sửa chữa')),
                   ],
-                  selected: {_status == RoomStatus.occupied ? RoomStatus.vacant : _status},
-                  onSelectionChanged: (s) => setState(() => _status = s.first),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextFormField(
+                        controller: _price,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Giá thuê/tháng', suffixText: '₫'),
+                        validator: (v) => Validators.intRange(
+                          v,
+                          min: ValidationBounds.minRoomPrice,
+                          max: ValidationBounds.maxRoomPrice,
+                          field: 'Giá thuê',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _maxPeople,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Số người tối đa'),
+                        validator: (v) => Validators.intRange(
+                          v,
+                          min: ValidationBounds.minPeople,
+                          max: ValidationBounds.maxPeople,
+                          field: 'Số người',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SectionTitle('Chỉ số công tơ hiện tại'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _electric,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Chỉ số điện', suffixText: 'kWh'),
+                        validator: (v) => Validators.nonNegativeInt(v, field: 'Chỉ số điện'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _water,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Chỉ số nước', suffixText: 'm³'),
+                        validator: (v) => Validators.nonNegativeInt(v, field: 'Chỉ số nước'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_isEdit && !widget.room!.isOccupied) ...[
+                  const SectionTitle('Trạng thái phòng'),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: RoomStatus.vacant, label: Text('Còn trống')),
+                      ButtonSegment(value: RoomStatus.maintenance, label: Text('Đang sửa chữa')),
+                    ],
+                    selected: {_status},
+                    onSelectionChanged: (s) => setState(() => _status = s.first),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _note,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Ghi chú / tiện nghi',
+                    hintText: 'VD: Điều hòa, nóng lạnh, ban công',
+                  ),
+                ),
+                const SizedBox(height: 24),
+                LoadingButton(
+                  label: _isEdit ? 'Lưu thay đổi' : 'Thêm phòng',
+                  icon: AppIcon.check,
+                  loading: _saving,
+                  onPressed: _save,
                 ),
               ],
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _note,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Ghi chú',
-                  hintText: 'VD: Có ban công, gác xép, điều hòa...',
-                ),
-              ),
-              const SizedBox(height: 24),
-              LoadingButton(
-                label: _isEdit ? 'Lưu thay đổi' : 'Thêm phòng',
-                icon: Icons.save_outlined,
-                loading: _saving,
-                onPressed: _save,
-              ),
-            ],
+            ),
           ),
         ),
       ),

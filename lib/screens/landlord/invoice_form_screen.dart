@@ -4,18 +4,21 @@ import 'package:provider/provider.dart';
 import '../../core/formatters.dart';
 import '../../core/validators.dart';
 import '../../models/app_user.dart';
+import '../../models/invoice.dart';
 import '../../models/room.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../services/invoice_calculator.dart';
+import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/invoice_breakdown_view.dart';
+import '../../widgets/responsive_layout.dart';
 
-/// Lap hoa don tien phong: nhap chi so dien nuoc moi, xem truoc tong tien.
 class InvoiceFormScreen extends StatefulWidget {
   final Room room;
+  final Invoice? editing;
 
-  const InvoiceFormScreen({super.key, required this.room});
+  const InvoiceFormScreen({super.key, required this.room, this.editing});
 
   @override
   State<InvoiceFormScreen> createState() => _InvoiceFormScreenState();
@@ -27,22 +30,27 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   late final TextEditingController _electricNew;
   late final TextEditingController _waterOld;
   late final TextEditingController _waterNew;
-  final _otherFee = TextEditingController(text: '0');
-  final _otherNote = TextEditingController();
+  late final TextEditingController _otherFee;
+  late final TextEditingController _otherNote;
 
   late DateTime _month;
   bool _saving = false;
 
+  bool get _isEditing => widget.editing != null;
+
   @override
   void initState() {
     super.initState();
+    final edit = widget.editing;
     final now = DateTime.now();
-    _month = DateTime(now.year, now.month);
-    _electricOld = TextEditingController(text: '${widget.room.electricIndex}');
-    _electricNew = TextEditingController();
-    _waterOld = TextEditingController(text: '${widget.room.waterIndex}');
-    _waterNew = TextEditingController();
-    // Moi lan go phim -> tinh lai ban xem truoc.
+    _month = edit != null ? Formatters.monthFromKey(edit.month) : DateTime(now.year, now.month);
+    _electricOld = TextEditingController(text: '${edit?.electricOld ?? widget.room.electricIndex}');
+    _electricNew = TextEditingController(text: edit != null ? '${edit.electricNew}' : '');
+    _waterOld = TextEditingController(text: '${edit?.waterOld ?? widget.room.waterIndex}');
+    _waterNew = TextEditingController(text: edit != null ? '${edit.waterNew}' : '');
+    _otherFee = TextEditingController(text: '${edit?.otherFee ?? 0}');
+    _otherNote = TextEditingController(text: edit?.otherFeeNote ?? '');
+
     for (final c in [_electricOld, _electricNew, _waterOld, _waterNew, _otherFee]) {
       c.addListener(_refresh);
     }
@@ -60,19 +68,18 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
 
   int _int(TextEditingController c) => int.tryParse(c.text.trim()) ?? -1;
 
-  /// Ban xem truoc; null neu du lieu chua hop le.
   InvoiceBreakdown? _preview(AppUser? landlord) {
     if (landlord == null) return null;
     try {
       return InvoiceCalculator.calculate(
-        roomPrice: widget.room.price,
+        roomPrice: widget.editing?.roomPrice ?? widget.room.price,
         electricOld: _int(_electricOld),
         electricNew: _int(_electricNew),
-        electricPrice: landlord.electricPrice,
+        electricPrice: widget.editing?.electricPrice ?? landlord.electricPrice,
         waterOld: _int(_waterOld),
         waterNew: _int(_waterNew),
-        waterPrice: landlord.waterPrice,
-        serviceFee: landlord.serviceFee,
+        waterPrice: widget.editing?.waterPrice ?? landlord.waterPrice,
+        serviceFee: widget.editing?.serviceFee ?? landlord.serviceFee,
         otherFee: _int(_otherFee) < 0 ? 0 : _int(_otherFee),
       );
     } on ArgumentError {
@@ -81,9 +88,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   }
 
   void _changeMonth(int delta) {
+    if (_isEditing) return;
     final next = DateTime(_month.year, _month.month + delta);
     final now = DateTime.now();
-    // Chi cho chon tu 12 thang truoc den thang hien tai.
     if (next.isAfter(DateTime(now.year, now.month))) return;
     if (next.isBefore(DateTime(now.year, now.month - 12))) return;
     setState(() => _month = next);
@@ -92,21 +99,57 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
+
+    final eOld = _int(_electricOld);
+    final eNew = _int(_electricNew);
+    final wOld = _int(_waterOld);
+    final wNew = _int(_waterNew);
+
+    if (Validators.isAnomalousReading(
+      electricOld: eOld,
+      electricNew: eNew,
+      waterOld: wOld,
+      waterNew: wNew,
+    )) {
+      final ok = await confirmDialog(
+        context,
+        title: 'Cảnh báo chỉ số tăng đột biến',
+        message: 'Mức tiêu thụ điện (${eNew - eOld} kWh) hoặc nước (${wNew - wOld} m³) '
+            'cao bất thường. Bạn có chắc chắn chỉ số này là đúng?',
+        confirmText: 'Vẫn lập',
+      );
+      if (!ok || !mounted) return;
+    }
+
     setState(() => _saving = true);
-    final error = await context.read<InvoiceProvider>().createInvoice(
-          room: widget.room,
-          month: Formatters.monthKey(_month),
-          electricOld: _int(_electricOld),
-          electricNew: _int(_electricNew),
-          waterOld: _int(_waterOld),
-          waterNew: _int(_waterNew),
-          otherFee: _int(_otherFee),
-          otherFeeNote: _otherNote.text,
-        );
+    final provider = context.read<InvoiceProvider>();
+    final error = _isEditing
+        ? await provider.updateInvoice(
+            original: widget.editing!,
+            electricOld: eOld,
+            electricNew: eNew,
+            waterOld: wOld,
+            waterNew: wNew,
+            otherFee: _int(_otherFee),
+            otherFeeNote: _otherNote.text,
+          )
+        : await provider.createInvoice(
+            room: widget.room,
+            month: Formatters.monthKey(_month),
+            electricOld: eOld,
+            electricNew: eNew,
+            waterOld: wOld,
+            waterNew: wNew,
+            otherFee: _int(_otherFee),
+            otherFeeNote: _otherNote.text,
+          );
     if (!mounted) return;
     setState(() => _saving = false);
     if (error == null) {
-      showSnack(context, 'Đã lập hóa đơn và gửi thông báo cho người thuê');
+      showSnack(
+        context,
+        _isEditing ? 'Đã cập nhật hóa đơn' : 'Đã lập hóa đơn và gửi thông báo cho người thuê',
+      );
       Navigator.pop(context);
     } else {
       showSnack(context, error, error: true);
@@ -117,143 +160,150 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   Widget build(BuildContext context) {
     final landlord = context.watch<AuthProvider>().user;
     final monthKey = Formatters.monthKey(_month);
-    final duplicated = context
-        .select<InvoiceProvider, bool>((p) => p.hasInvoiceFor(widget.room.id, monthKey));
+    final duplicated = !_isEditing &&
+        context.select<InvoiceProvider, bool>((p) => p.hasInvoiceFor(widget.room.id, monthKey));
     final preview = _preview(landlord);
 
     return Scaffold(
-      appBar: AppBar(title: Text('Hóa đơn phòng ${widget.room.name}')),
+      appBar: AppBar(
+        title: Text(_isEditing ? 'Sửa hóa đơn ${widget.room.name}' : 'Hóa đơn phòng ${widget.room.name}'),
+      ),
       body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Card(
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => _changeMonth(-1),
-                      icon: const Icon(Icons.chevron_left),
+        child: ResponsiveCenter(
+          maxWidth: 720,
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Card(
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: _isEditing ? null : () => _changeMonth(-1),
+                        icon: const Icon(Icons.chevron_left),
+                      ),
+                      Expanded(
+                        child: Text(
+                          Formatters.monthLabel(monthKey),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _isEditing ? null : () => _changeMonth(1),
+                        icon: const Icon(Icons.chevron_right),
+                      ),
+                    ],
+                  ),
+                ),
+                if (duplicated)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Phòng đã có hóa đơn kỳ này. Hãy chọn tháng khác.',
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
                     ),
+                  ),
+                const SectionTitle('Chỉ số điện (kWh)'),
+                Row(
+                  children: [
                     Expanded(
-                      child: Text(
-                        Formatters.monthLabel(monthKey),
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleMedium,
+                      child: TextFormField(
+                        controller: _electricOld,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Số cũ'),
+                        validator: (v) => Validators.nonNegativeInt(v, field: 'Số cũ'),
                       ),
                     ),
-                    IconButton(
-                      onPressed: () => _changeMonth(1),
-                      icon: const Icon(Icons.chevron_right),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        key: const Key('electricNew'),
+                        controller: _electricNew,
+                        autofocus: !_isEditing,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Số mới'),
+                        validator: (v) => Validators.meterReading(v, _int(_electricOld)),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              if (duplicated)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Phòng đã có hóa đơn kỳ này. Hãy chọn tháng khác.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                const SectionTitle('Chỉ số nước (m³)'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _waterOld,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Số cũ'),
+                        validator: (v) => Validators.nonNegativeInt(v, field: 'Số cũ'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _waterNew,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Số mới'),
+                        validator: (v) => Validators.meterReading(v, _int(_waterOld)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SectionTitle('Phí khác (nếu có)'),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextFormField(
+                        controller: _otherFee,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Số tiền', suffixText: '₫'),
+                        validator: (v) => Validators.nonNegativeInt(v, field: 'Phí khác'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 3,
+                      child: TextFormField(
+                        controller: _otherNote,
+                        decoration: const InputDecoration(labelText: 'Nội dung', hintText: 'VD: Sửa khóa'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SectionTitle('Xem trước hóa đơn'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: preview == null || landlord == null
+                        ? const Text('Nhập chỉ số mới hợp lệ để xem tổng tiền.')
+                        : InvoiceBreakdownView(
+                            breakdown: preview,
+                            electricPrice: widget.editing?.electricPrice ?? landlord.electricPrice,
+                            waterPrice: widget.editing?.waterPrice ?? landlord.waterPrice,
+                            otherFeeNote: _otherNote.text,
+                          ),
                   ),
                 ),
-              const SectionTitle('Chỉ số điện (kWh)'),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _electricOld,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Số cũ'),
-                      validator: (v) => Validators.nonNegativeInt(v, field: 'Số cũ'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextFormField(
-                      key: const Key('electricNew'),
-                      controller: _electricNew,
-                      autofocus: true,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Số mới'),
-                      validator: (v) => Validators.meterReading(v, _int(_electricOld)),
-                    ),
-                  ),
-                ],
-              ),
-              const SectionTitle('Chỉ số nước (m³)'),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _waterOld,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Số cũ'),
-                      validator: (v) => Validators.nonNegativeInt(v, field: 'Số cũ'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _waterNew,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Số mới'),
-                      validator: (v) => Validators.meterReading(v, _int(_waterOld)),
-                    ),
-                  ),
-                ],
-              ),
-              const SectionTitle('Phí khác (nếu có)'),
-              Row(
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: TextFormField(
-                      controller: _otherFee,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Số tiền', suffixText: '₫'),
-                      validator: (v) => Validators.nonNegativeInt(v, field: 'Phí khác'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 3,
-                    child: TextFormField(
-                      controller: _otherNote,
-                      decoration: const InputDecoration(labelText: 'Nội dung', hintText: 'VD: Sửa khóa'),
-                    ),
-                  ),
-                ],
-              ),
-              const SectionTitle('Xem trước hóa đơn'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: preview == null || landlord == null
-                      ? const Text('Nhập chỉ số mới hợp lệ để xem tổng tiền.')
-                      : InvoiceBreakdownView(
-                          breakdown: preview,
-                          electricPrice: landlord.electricPrice,
-                          waterPrice: landlord.waterPrice,
-                          otherFeeNote: _otherNote.text,
-                        ),
+                const SizedBox(height: 8),
+                Text(
+                  'Đơn giá lấy từ mục Tài khoản › Nhà trọ & bảng giá. '
+                  'Hạn đóng: ${Formatters.date(InvoiceCalculator.dueDateFor(_month))}.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Đơn giá lấy từ mục Tài khoản › Nhà trọ & bảng giá. '
-                'Hạn đóng: ${Formatters.date(InvoiceCalculator.dueDateFor(_month))}.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 20),
-              LoadingButton(
-                label: 'Lập hóa đơn & gửi thông báo',
-                icon: Icons.send,
-                loading: _saving,
-                onPressed: duplicated ? null : _save,
-              ),
-            ],
+                const SizedBox(height: 20),
+                LoadingButton(
+                  label: _isEditing ? 'Lưu thay đổi' : 'Lập hóa đơn & gửi thông báo',
+                  icon: AppIcon.check,
+                  loading: _saving,
+                  onPressed: duplicated ? null : _save,
+                ),
+              ],
+            ),
           ),
         ),
       ),

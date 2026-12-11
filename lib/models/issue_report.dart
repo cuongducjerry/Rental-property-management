@@ -3,7 +3,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/constants.dart';
 import 'model_utils.dart';
 
-/// Phieu bao su co / hong hoc do nguoi thue gui (collection `issues`).
 class IssueReport {
   final String id;
   final String landlordId;
@@ -13,9 +12,10 @@ class IssueReport {
   final String roomName;
   final String title;
   final String description;
-  final String priority; // IssuePriority
-  final String status; // IssueStatus
-  final String landlordNote; // Phan hoi cua chu tro
+  final String priority;
+  final String status;
+  final String landlordNote;
+  final List<String> imageBase64List;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -31,11 +31,16 @@ class IssueReport {
     this.priority = IssuePriority.medium,
     this.status = IssueStatus.pending,
     this.landlordNote = '',
+    this.imageBase64List = const [],
     required this.createdAt,
     required this.updatedAt,
   });
 
   factory IssueReport.fromMap(String id, Map<String, dynamic> map) {
+    final rawImages = map['imageBase64List'];
+    final images = rawImages is List
+        ? rawImages.whereType<String>().where((s) => s.isNotEmpty).toList()
+        : const <String>[];
     return IssueReport(
       id: id,
       landlordId: map['landlordId'] as String? ?? '',
@@ -48,6 +53,7 @@ class IssueReport {
       priority: map['priority'] as String? ?? IssuePriority.medium,
       status: map['status'] as String? ?? IssueStatus.pending,
       landlordNote: map['landlordNote'] as String? ?? '',
+      imageBase64List: images,
       createdAt: readDate(map['createdAt']),
       updatedAt: readDate(map['updatedAt']),
     );
@@ -65,6 +71,7 @@ class IssueReport {
       'priority': priority,
       'status': status,
       'landlordNote': landlordNote,
+      'imageBase64List': imageBase64List,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
     };

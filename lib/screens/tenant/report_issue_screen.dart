@@ -5,9 +5,10 @@ import '../../core/constants.dart';
 import '../../core/validators.dart';
 import '../../providers/issue_provider.dart';
 import '../../providers/room_provider.dart';
+import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/responsive_layout.dart';
 
-/// Nguoi thue gui phieu bao su co / hong hoc cho chu tro.
 class ReportIssueScreen extends StatefulWidget {
   const ReportIssueScreen({super.key});
 
@@ -20,17 +21,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   String _priority = IssuePriority.medium;
-  bool _sending = false;
-
-  /// Goi y nhanh cac su co hay gap.
-  static const _suggestions = [
-    'Hỏng bóng đèn',
-    'Vòi nước rò rỉ',
-    'Điều hòa không mát',
-    'Mất mạng wifi',
-    'Hỏng khóa cửa',
-    'Tắc bồn cầu',
-  ];
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -44,10 +35,11 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     if (!_formKey.currentState!.validate()) return;
     final room = context.read<RoomProvider>().myRoom;
     if (room == null) {
-      showSnack(context, 'Không tìm thấy phòng của bạn', error: true);
+      showSnack(context, 'Chưa tải được thông tin phòng', error: true);
       return;
     }
-    setState(() => _sending = true);
+
+    setState(() => _saving = true);
     final error = await context.read<IssueProvider>().createIssue(
           room: room,
           title: _titleCtrl.text,
@@ -55,9 +47,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
           priority: _priority,
         );
     if (!mounted) return;
-    setState(() => _sending = false);
+    setState(() => _saving = false);
     if (error == null) {
-      showSnack(context, 'Đã gửi sự cố cho chủ trọ');
+      showSnack(context, 'Đã gửi báo cáo sự cố cho chủ trọ');
       Navigator.pop(context);
     } else {
       showSnack(context, error, error: true);
@@ -67,58 +59,58 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Báo sự cố')),
+      appBar: AppBar(title: const Text('Báo sự cố phòng')),
       body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final s in _suggestions)
-                    ActionChip(
-                      label: Text(s),
-                      onPressed: () => setState(() => _titleCtrl.text = s),
+        child: ResponsiveCenter(
+          maxWidth: 720,
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                TextFormField(
+                  controller: _titleCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Tiêu đề sự cố',
+                    hintText: 'VD: Vòi nước bị rò rỉ',
+                    prefixIcon: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: AppSvgIcon(AppIcon.issue, size: 20),
                     ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _titleCtrl,
-                decoration: const InputDecoration(labelText: 'Tiêu đề'),
-                validator: (v) => Validators.required(v, field: 'Tiêu đề'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _descCtrl,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: 'Mô tả chi tiết',
-                  hintText: 'Vị trí, tình trạng, thời gian bạn có ở nhà...',
+                  ),
+                  validator: (v) => Validators.required(v, field: 'Tiêu đề'),
                 ),
-              ),
-              const SizedBox(height: 16),
-              const Text('Mức độ', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              SegmentedButton<String>(
-                segments: [
-                  for (final p in IssuePriority.all)
-                    ButtonSegment(value: p, label: Text(IssuePriority.label(p))),
-                ],
-                selected: {_priority},
-                onSelectionChanged: (s) => setState(() => _priority = s.first),
-              ),
-              const SizedBox(height: 24),
-              LoadingButton(
-                label: 'Gửi cho chủ trọ',
-                icon: Icons.send,
-                loading: _sending,
-                onPressed: _submit,
-              ),
-            ],
+                const SizedBox(height: 14),
+                const Text('Mức độ ưu tiên', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: [
+                    for (final p in IssuePriority.all)
+                      ButtonSegment(value: p, label: Text(IssuePriority.label(p))),
+                  ],
+                  selected: {_priority},
+                  onSelectionChanged: (s) => setState(() => _priority = s.first),
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _descCtrl,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'Mô tả chi tiết lỗi cần xử lý',
+                    hintText: 'Mô tả vị trí, tình trạng hư hỏng và thời gian bạn có thể tiếp nhận sửa chữa...',
+                    alignLabelWithHint: true,
+                  ),
+                  validator: (v) => Validators.required(v, field: 'Mô tả chi tiết'),
+                ),
+                const SizedBox(height: 24),
+                LoadingButton(
+                  label: 'Gửi báo cáo sự cố',
+                  icon: AppIcon.check,
+                  loading: _saving,
+                  onPressed: _submit,
+                ),
+              ],
+            ),
           ),
         ),
       ),

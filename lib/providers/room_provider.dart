@@ -3,41 +3,36 @@ import '../models/app_user.dart';
 import '../models/room.dart';
 import 'base_data_provider.dart';
 
-/// Quan ly danh sach phong (chu tro) va phong dang thue + chu tro (nguoi thue).
 class RoomProvider extends BaseDataProvider {
   RoomProvider(super.service);
 
   List<Room> _rooms = [];
   Room? _myRoom;
   AppUser? _landlord;
-
-  String? _statusFilter; // null = tat ca
+  String? _statusFilter;
   String _search = '';
 
-  // ------------------------- Du lieu cho chu tro -------------------------
   List<Room> get rooms => _rooms;
 
-  /// Danh sach da loc theo trang thai va tu khoa tim kiem.
   List<Room> get filteredRooms {
     final keyword = _search.trim().toLowerCase();
     return _rooms.where((r) {
       final matchStatus = _statusFilter == null || r.status == _statusFilter;
       final matchSearch = keyword.isEmpty ||
           r.name.toLowerCase().contains(keyword) ||
-          (r.tenantName ?? '').toLowerCase().contains(keyword);
+          (r.tenantName ?? '').toLowerCase().contains(keyword) ||
+          r.effectiveTenants.any((t) => t.name.toLowerCase().contains(keyword));
       return matchStatus && matchSearch;
     }).toList();
   }
 
   String? get statusFilter => _statusFilter;
-
   int get totalRooms => _rooms.length;
-  int get occupiedCount => _rooms.where((r) => r.status == RoomStatus.occupied).length;
+  int get occupiedCount =>
+      _rooms.where((r) => r.status == RoomStatus.occupied).length;
   int get vacantCount => _rooms.where((r) => r.status == RoomStatus.vacant).length;
   int get maintenanceCount =>
       _rooms.where((r) => r.status == RoomStatus.maintenance).length;
-
-  /// Ty le lap day (0..1).
   double get occupancyRate => _rooms.isEmpty ? 0 : occupiedCount / _rooms.length;
 
   Room? roomById(String id) {
@@ -47,11 +42,9 @@ class RoomProvider extends BaseDataProvider {
     return null;
   }
 
-  // ------------------------- Du lieu cho nguoi thue ----------------------
   Room? get myRoom => _myRoom;
   AppUser? get landlord => _landlord;
 
-  // ----------------------------- Lang nghe -------------------------------
   @override
   void subscribe(AppUser user) {
     if (user.isLandlord) {
@@ -59,7 +52,10 @@ class RoomProvider extends BaseDataProvider {
     } else if (user.hasRoom) {
       listenTo<Room?>(service.roomStream(user.roomId!), (data) => _myRoom = data);
       if (user.landlordId != null) {
-        listenTo<AppUser?>(service.userStream(user.landlordId!), (data) => _landlord = data);
+        listenTo<AppUser?>(
+          service.userStream(user.landlordId!),
+          (data) => _landlord = data,
+        );
       }
     }
   }
@@ -81,7 +77,6 @@ class RoomProvider extends BaseDataProvider {
     safeNotify();
   }
 
-  // ------------------------------ Thao tac -------------------------------
   Future<String?> addRoom({
     required String name,
     required int floor,
@@ -114,20 +109,27 @@ class RoomProvider extends BaseDataProvider {
     final newName = data['name'] as String?;
     if (newName != null &&
         _rooms.any((r) =>
-            r.id != room.id && r.name.trim().toLowerCase() == newName.trim().toLowerCase())) {
+            r.id != room.id &&
+            r.name.trim().toLowerCase() == newName.trim().toLowerCase())) {
       return Future.value('Tên phòng "$newName" đã tồn tại');
     }
-    return guard(() => service.updateRoom(room.id, data));
+    final newMax = data['maxPeople'] as int?;
+    if (newMax != null && newMax < room.occupiedSlots) {
+      return Future.value(
+        'Số người tối đa ($newMax) không thể nhỏ hơn số người đang ở (${room.occupiedSlots})',
+      );
+    }
+    return guard(() => service.updateRoom(room, data));
   }
 
   Future<String?> deleteRoom(Room room) => guard(() => service.deleteRoom(room));
 
   Future<String?> regenerateInviteCode(Room room) =>
-      guard(() => service.regenerateInviteCode(room.id));
+      guard(() => service.regenerateInviteCode(room));
 
-  Future<String?> checkoutTenant(Room room) => guard(() => service.checkoutTenant(room));
+  Future<String?> checkoutTenant(Room room, {String? specificTenantId}) =>
+      guard(() => service.checkoutTenant(room, specificTenantId: specificTenantId));
 
-  /// Nguoi thue vao phong bang ma moi.
   Future<String?> joinRoom(String code) {
     final user = currentUser;
     if (user == null) return Future.value('Bạn chưa đăng nhập');

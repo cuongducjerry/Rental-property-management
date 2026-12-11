@@ -1,11 +1,25 @@
-/// Cac ham kiem tra du lieu nhap cho Form (tra ve null neu hop le).
-library;
+import 'constants.dart';
 
 class Validators {
   Validators._();
 
   static final _emailRegex = RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$');
   static final _phoneRegex = RegExp(r'^0\d{9}$');
+  static final _cccdRegex = RegExp(r'^\d{12}$');
+  static final _bankAccountRegex = RegExp(r'^[A-Za-z0-9]{6,20}$');
+  static final _hasLetter = RegExp(r'[A-Za-z]');
+  static final _hasDigit = RegExp(r'\d');
+
+  static String normalizePhone(String raw) {
+    final cleaned = raw.trim().replaceAll(RegExp(r'[\s.-]'), '');
+    if (cleaned.startsWith('+84') && cleaned.length == 12) {
+      return '0${cleaned.substring(3)}';
+    }
+    if (cleaned.startsWith('84') && cleaned.length == 11) {
+      return '0${cleaned.substring(2)}';
+    }
+    return cleaned;
+  }
 
   static String? required(String? value, {String field = 'Trường này'}) {
     if (value == null || value.trim().isEmpty) {
@@ -26,7 +40,12 @@ class Validators {
 
   static String? password(String? value) {
     if (value == null || value.isEmpty) return 'Vui lòng nhập mật khẩu';
-    if (value.length < 6) return 'Mật khẩu tối thiểu 6 ký tự';
+    if (value.length < ValidationBounds.minPasswordLength) {
+      return 'Mật khẩu tối thiểu ${ValidationBounds.minPasswordLength} ký tự';
+    }
+    if (!_hasLetter.hasMatch(value) || !_hasDigit.hasMatch(value)) {
+      return 'Mật khẩu cần có ít nhất 1 chữ cái và 1 chữ số';
+    }
     return null;
   }
 
@@ -36,18 +55,39 @@ class Validators {
     return null;
   }
 
-  /// So dien thoai Viet Nam: 10 so, bat dau bang 0.
   static String? phone(String? value) {
     if (value == null || value.trim().isEmpty) {
       return 'Vui lòng nhập số điện thoại';
     }
-    if (!_phoneRegex.hasMatch(value.trim())) {
-      return 'Số điện thoại gồm 10 số, bắt đầu bằng 0';
+    final normalized = normalizePhone(value);
+    if (!_phoneRegex.hasMatch(normalized)) {
+      return 'Số điện thoại gồm 10 số (0xxx hoặc +84xxx)';
     }
     return null;
   }
 
-  /// So nguyen khong am (chi so dien nuoc, gia tien).
+  static String? cccd(String? value, {bool isRequired = true}) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return isRequired ? 'Vui lòng nhập số CCCD' : null;
+    }
+    if (!_cccdRegex.hasMatch(trimmed)) {
+      return 'CCCD phải gồm đúng 12 chữ số';
+    }
+    return null;
+  }
+
+  static String? bankAccount(String? value, {bool isRequired = false}) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return isRequired ? 'Vui lòng nhập số tài khoản' : null;
+    }
+    if (!_bankAccountRegex.hasMatch(trimmed)) {
+      return 'Số tài khoản gồm 6–20 ký tự chữ hoặc số';
+    }
+    return null;
+  }
+
   static String? nonNegativeInt(String? value, {String field = 'Giá trị'}) {
     if (value == null || value.trim().isEmpty) {
       return '$field không được để trống';
@@ -58,7 +98,21 @@ class Validators {
     return null;
   }
 
-  /// So nguyen duong (gia phong phai > 0).
+  static String? intRange(
+    String? value, {
+    required int min,
+    required int max,
+    String field = 'Giá trị',
+  }) {
+    final base = nonNegativeInt(value, field: field);
+    if (base != null) return base;
+    final n = int.parse(value!.trim());
+    if (n < min || n > max) {
+      return '$field phải từ $min đến $max';
+    }
+    return null;
+  }
+
   static String? positiveInt(String? value, {String field = 'Giá trị'}) {
     final base = nonNegativeInt(value, field: field);
     if (base != null) return base;
@@ -66,18 +120,23 @@ class Validators {
     return null;
   }
 
-  /// So thuc duong (dien tich).
-  static String? positiveDouble(String? value, {String field = 'Giá trị'}) {
+  static String? positiveDouble(
+    String? value, {
+    String field = 'Giá trị',
+    double? min,
+    double? max,
+  }) {
     if (value == null || value.trim().isEmpty) {
       return '$field không được để trống';
     }
     final n = double.tryParse(value.trim().replaceAll(',', '.'));
     if (n == null) return '$field phải là số';
     if (n <= 0) return '$field phải lớn hơn 0';
+    if (min != null && n < min) return '$field tối thiểu $min';
+    if (max != null && n > max) return '$field tối đa $max';
     return null;
   }
 
-  /// Chi so moi phai >= chi so cu.
   static String? meterReading(String? value, int oldReading) {
     final base = nonNegativeInt(value, field: 'Chỉ số');
     if (base != null) return base;
@@ -87,7 +146,18 @@ class Validators {
     return null;
   }
 
-  /// Ma moi vao phong: 6 ky tu chu/so.
+  static bool isAnomalousReading({
+    required int electricOld,
+    required int electricNew,
+    required int waterOld,
+    required int waterNew,
+  }) {
+    final eDiff = electricNew - electricOld;
+    final wDiff = waterNew - waterOld;
+    return eDiff > ValidationBounds.electricSpikeThreshold ||
+        wDiff > ValidationBounds.waterSpikeThreshold;
+  }
+
   static String? inviteCode(String? value) {
     if (value == null || value.trim().isEmpty) return 'Vui lòng nhập mã phòng';
     if (!RegExp(r'^[A-Za-z0-9]{6}$').hasMatch(value.trim())) {

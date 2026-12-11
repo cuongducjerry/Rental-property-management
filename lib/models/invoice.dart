@@ -3,17 +3,15 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/constants.dart';
 import 'model_utils.dart';
 
-/// Hoa don tien phong hang thang (collection `invoices`).
-///
-/// Id tai lieu = "{roomId}_{month}" de moi phong chi co 1 hoa don / thang.
 class Invoice {
   final String id;
   final String landlordId;
   final String tenantId;
+  final List<String> tenantIds;
   final String tenantName;
   final String roomId;
   final String roomName;
-  final String month; // "yyyy-MM"
+  final String month;
 
   final int roomPrice;
   final int electricOld;
@@ -27,7 +25,7 @@ class Invoice {
   final String otherFeeNote;
   final int total;
 
-  final String status; // InvoiceStatus
+  final String status;
   final DateTime createdAt;
   final DateTime dueDate;
   final DateTime? paidAt;
@@ -36,6 +34,7 @@ class Invoice {
     required this.id,
     required this.landlordId,
     required this.tenantId,
+    this.tenantIds = const [],
     required this.tenantName,
     required this.roomId,
     required this.roomName,
@@ -57,25 +56,32 @@ class Invoice {
     this.paidAt,
   });
 
-  /// Tao id theo quy uoc "{roomId}_{month}".
   static String buildId(String roomId, String month) => '${roomId}_$month';
 
   int get electricUsage => electricNew - electricOld;
   int get waterUsage => waterNew - waterOld;
   int get electricCost => electricUsage * electricPrice;
   int get waterCost => waterUsage * waterPrice;
-
   bool get isPaid => status == InvoiceStatus.paid;
 
-  /// Qua han: chua thanh toan va da qua han dong tien.
   bool isOverdue([DateTime? now]) =>
       status != InvoiceStatus.paid && (now ?? DateTime.now()).isAfter(dueDate);
 
   factory Invoice.fromMap(String id, Map<String, dynamic> map) {
+    final primaryTenantId = map['tenantId'] as String? ?? '';
+    final rawIds = map['tenantIds'];
+    var parsedIds = rawIds is List
+        ? rawIds.whereType<String>().where((s) => s.isNotEmpty).toList()
+        : <String>[];
+    if (parsedIds.isEmpty && primaryTenantId.isNotEmpty) {
+      parsedIds = [primaryTenantId];
+    }
+
     return Invoice(
       id: id,
       landlordId: map['landlordId'] as String? ?? '',
-      tenantId: map['tenantId'] as String? ?? '',
+      tenantId: primaryTenantId,
+      tenantIds: parsedIds,
       tenantName: map['tenantName'] as String? ?? '',
       roomId: map['roomId'] as String? ?? '',
       roomName: map['roomName'] as String? ?? '',
@@ -99,9 +105,13 @@ class Invoice {
   }
 
   Map<String, dynamic> toMap() {
+    final ids = tenantIds.isNotEmpty
+        ? tenantIds
+        : (tenantId.isNotEmpty ? [tenantId] : const <String>[]);
     return {
       'landlordId': landlordId,
       'tenantId': tenantId,
+      'tenantIds': ids,
       'tenantName': tenantName,
       'roomId': roomId,
       'roomName': roomName,

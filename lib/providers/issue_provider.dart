@@ -4,7 +4,6 @@ import '../models/issue_report.dart';
 import '../models/room.dart';
 import 'base_data_provider.dart';
 
-/// Quan ly phieu bao su co.
 class IssueProvider extends BaseDataProvider {
   IssueProvider(super.service);
 
@@ -18,13 +17,13 @@ class IssueProvider extends BaseDataProvider {
       ? _issues
       : _issues.where((i) => i.status == _statusFilter).toList();
 
-  /// So su co chua xu ly xong.
   int get openCount => _issues.where((i) => i.status != IssueStatus.done).length;
 
   @override
   void subscribe(AppUser user) {
-    final stream =
-        user.isLandlord ? service.landlordIssues(user.uid) : service.tenantIssues(user.uid);
+    final stream = user.isLandlord
+        ? service.landlordIssues(user.uid)
+        : service.tenantIssues(user.uid);
     listenTo<List<IssueReport>>(stream, (data) => _issues = data);
   }
 
@@ -41,6 +40,7 @@ class IssueProvider extends BaseDataProvider {
     required String title,
     required String description,
     required String priority,
+    List<String> imageBase64List = const [],
   }) {
     final user = currentUser;
     if (user == null) return Future.value('Bạn chưa đăng nhập');
@@ -50,6 +50,7 @@ class IssueProvider extends BaseDataProvider {
           title: title,
           description: description,
           priority: priority,
+          imageBase64List: imageBase64List,
         ));
   }
 

@@ -1,37 +1,37 @@
-/// Cac hang so dung chung trong toan bo ung dung.
 library;
 
-/// Ten cac collection tren Cloud Firestore.
 class Collections {
   Collections._();
 
   static const users = 'users';
+  static const phoneIndex = 'phone_index';
+  static const inviteCodes = 'invite_codes';
   static const rooms = 'rooms';
   static const invoices = 'invoices';
   static const issues = 'issues';
+  static const contracts = 'contracts';
+  static const residents = 'residents';
   static const notifications = 'notifications';
   static const chats = 'chats';
   static const messages = 'messages';
 }
 
-/// Vai tro nguoi dung.
 class UserRole {
   UserRole._();
 
-  static const landlord = 'landlord'; // Chu tro
-  static const tenant = 'tenant'; // Nguoi thue
+  static const landlord = 'landlord';
+  static const tenant = 'tenant';
 
   static String label(String role) =>
       role == landlord ? 'Chủ trọ' : 'Người thuê';
 }
 
-/// Trang thai phong.
 class RoomStatus {
   RoomStatus._();
 
-  static const vacant = 'vacant'; // Con trong
-  static const occupied = 'occupied'; // Dang cho thue
-  static const maintenance = 'maintenance'; // Dang sua chua
+  static const vacant = 'vacant';
+  static const occupied = 'occupied';
+  static const maintenance = 'maintenance';
 
   static const all = [vacant, occupied, maintenance];
 
@@ -47,13 +47,12 @@ class RoomStatus {
   }
 }
 
-/// Trang thai hoa don.
 class InvoiceStatus {
   InvoiceStatus._();
 
-  static const unpaid = 'unpaid'; // Chua thanh toan
-  static const pending = 'pending'; // Nguoi thue bao da chuyen khoan, cho xac nhan
-  static const paid = 'paid'; // Chu tro da xac nhan thu tien
+  static const unpaid = 'unpaid';
+  static const pending = 'pending';
+  static const paid = 'paid';
 
   static const all = [unpaid, pending, paid];
 
@@ -69,13 +68,12 @@ class InvoiceStatus {
   }
 }
 
-/// Trang thai su co (bao hong).
 class IssueStatus {
   IssueStatus._();
 
-  static const pending = 'pending'; // Moi gui
-  static const processing = 'processing'; // Dang xu ly
-  static const done = 'done'; // Da xu ly xong
+  static const pending = 'pending';
+  static const processing = 'processing';
+  static const done = 'done';
 
   static const all = [pending, processing, done];
 
@@ -91,7 +89,6 @@ class IssueStatus {
   }
 }
 
-/// Muc do uu tien cua su co.
 class IssuePriority {
   IssuePriority._();
 
@@ -113,7 +110,18 @@ class IssuePriority {
   }
 }
 
-/// Loai thong bao trong ung dung.
+class ContractStatus {
+  ContractStatus._();
+
+  static const active = 'active';
+  static const ended = 'ended';
+
+  static const all = [active, ended];
+
+  static String label(String status) =>
+      status == ended ? 'Đã kết thúc' : 'Đang hiệu lực';
+}
+
 class NotificationType {
   NotificationType._();
 
@@ -122,17 +130,69 @@ class NotificationType {
   static const issue = 'issue';
   static const room = 'room';
   static const chat = 'chat';
+  static const contract = 'contract';
 }
 
-/// Gia tri mac dinh khi chu tro chua cai dat bang gia.
+class ValidationBounds {
+  ValidationBounds._();
+
+  static const minPasswordLength = 8;
+  static const minFloor = 1;
+  static const maxFloor = 50;
+  static const minArea = 5.0;
+  static const maxArea = 500.0;
+  static const minRoomPrice = 100000;
+  static const maxRoomPrice = 100000000;
+  static const minPeople = 1;
+  static const maxPeople = 20;
+  static const electricSpikeThreshold = 1000;
+  static const waterSpikeThreshold = 100;
+  static const maxIssueImages = 2;
+  static const maxIssueImageBytes = 150 * 1024;
+}
+
+class VietQrBank {
+  final String bin;
+  final String shortName;
+  final String fullName;
+
+  const VietQrBank({
+    required this.bin,
+    required this.shortName,
+    required this.fullName,
+  });
+}
+
+class VietQrBanks {
+  VietQrBanks._();
+
+  static const supported = <VietQrBank>[
+    VietQrBank(bin: '970436', shortName: 'Vietcombank', fullName: 'VCB - Vietcombank'),
+    VietQrBank(bin: '970422', shortName: 'MBBank', fullName: 'MB - Quân Đội'),
+    VietQrBank(bin: '970407', shortName: 'Techcombank', fullName: 'TCB - Techcombank'),
+    VietQrBank(bin: '970418', shortName: 'BIDV', fullName: 'BIDV - Đầu tư & Phát triển'),
+    VietQrBank(bin: '970415', shortName: 'VietinBank', fullName: 'CTG - VietinBank'),
+    VietQrBank(bin: '970416', shortName: 'ACB', fullName: 'ACB - Á Châu'),
+    VietQrBank(bin: '970423', shortName: 'TPBank', fullName: 'TPB - Tiên Phong'),
+    VietQrBank(bin: '970432', shortName: 'VPBank', fullName: 'VPB - Việt Nam Thịnh Vượng'),
+    VietQrBank(bin: '970405', shortName: 'Agribank', fullName: 'VBA - Agribank'),
+    VietQrBank(bin: '970403', shortName: 'Sacombank', fullName: 'STB - Sacombank'),
+  ];
+
+  static VietQrBank? byBin(String bin) {
+    for (final bank in supported) {
+      if (bank.bin == bin) return bank;
+    }
+    return null;
+  }
+}
+
 class Defaults {
   Defaults._();
 
-  static const electricPrice = 3500; // VND / kWh
-  static const waterPrice = 20000; // VND / m3
-  static const serviceFee = 100000; // VND / thang (rac, wifi...)
-
-  /// Toa do mac dinh cua ban do (Ha Noi) khi chu tro chua chon vi tri.
+  static const electricPrice = 3500;
+  static const waterPrice = 20000;
+  static const serviceFee = 100000;
   static const mapLatitude = 21.0285;
   static const mapLongitude = 105.8542;
 }

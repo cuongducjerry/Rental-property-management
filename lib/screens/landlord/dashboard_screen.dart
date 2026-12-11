@@ -3,15 +3,17 @@ import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/contract_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../providers/issue_provider.dart';
 import '../../providers/room_provider.dart';
+import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/responsive_layout.dart';
 import '../common/notifications_screen.dart';
+import 'batch_invoice_screen.dart';
 
-/// Tong quan tinh hinh nha tro cua chu tro.
 class DashboardScreen extends StatelessWidget {
-  /// Chuyen tab trong LandlordShell (1 = Phong, 2 = Hoa don, 3 = Su co).
   final ValueChanged<int> onNavigate;
 
   const DashboardScreen({super.key, required this.onNavigate});
@@ -22,13 +24,14 @@ class DashboardScreen extends StatelessWidget {
     final rooms = context.watch<RoomProvider>();
     final invoices = context.watch<InvoiceProvider>();
     final issues = context.watch<IssueProvider>();
+    final contracts = context.watch<ContractProvider>();
+    final scheme = Theme.of(context).colorScheme;
 
     final thisMonth = Formatters.monthKey(DateTime.now());
     final revenue = invoices.revenueOf(thisMonth);
     final billed = invoices.billedOf(thisMonth);
     final chartData = invoices.revenueLastMonths();
 
-    // Phong dang co nguoi o nhung chua lap hoa don thang nay.
     final needInvoice = rooms.rooms
         .where((r) => r.isOccupied && !invoices.hasInvoiceFor(r.id, thisMonth))
         .length;
@@ -39,115 +42,203 @@ class DashboardScreen extends StatelessWidget {
         actions: const [NotificationBell()],
       ),
       body: RefreshIndicator(
-        // Du lieu la realtime; keo de lam moi chi mang tinh trai nghiem.
-        onRefresh: () => Future<void>.delayed(const Duration(milliseconds: 600)),
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Xin chào, ${user?.name ?? ''} 👋',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 12),
-            GridView.count(
-              crossAxisCount: MediaQuery.of(context).size.width > 600 ? 4 : 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.1,
-              children: [
-                StatCard(
-                  title: 'Phòng đang thuê',
-                  value: '${rooms.occupiedCount}/${rooms.totalRooms}',
-                  icon: Icons.meeting_room,
-                  color: const Color(0xFF2E7D32),
-                  onTap: () => onNavigate(1),
-                ),
-                StatCard(
-                  title: 'Phòng trống',
-                  value: '${rooms.vacantCount}',
-                  icon: Icons.door_front_door_outlined,
-                  color: const Color(0xFF1565C0),
-                  onTap: () => onNavigate(1),
-                ),
-                StatCard(
-                  title: 'Đã thu tháng này',
-                  value: Formatters.vnd(revenue),
-                  icon: Icons.savings_outlined,
-                  color: const Color(0xFF00897B),
-                  onTap: () => onNavigate(2),
-                ),
-                StatCard(
-                  title: 'Còn phải thu',
-                  value: Formatters.vnd(invoices.outstandingTotal),
-                  icon: Icons.pending_actions,
-                  color: const Color(0xFFC62828),
-                  onTap: () => onNavigate(2),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Card(
-              child: Padding(
+        onRefresh: () => Future<void>.delayed(const Duration(milliseconds: 500)),
+        child: ResponsiveCenter(
+          maxWidth: 1100,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 820 ? 4 : 2;
+              return ListView(
                 padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Tỷ lệ lấp đầy', style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: rooms.occupancyRate,
-                        minHeight: 12,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [scheme.primary, scheme.secondary],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: scheme.primary.withValues(alpha: 0.25),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Xin chào, ${user?.name ?? ''}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Đã lập hóa đơn ${Formatters.monthLabel(thisMonth).toLowerCase()}: '
+                                '${Formatters.vnd(billed)}',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (needInvoice > 0)
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: scheme.primary,
+                            ),
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const BatchInvoiceScreen()),
+                            ),
+                            icon: AppSvgIcon(AppIcon.invoice, size: 18, color: scheme.primary),
+                            label: Text('Lập $needInvoice HĐ'),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  GridView.count(
+                    crossAxisCount: cols,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: cols == 4 ? 1.25 : 1.15,
+                    children: [
+                      StatCard(
+                        title: 'Phòng đang thuê',
+                        value: '${rooms.occupiedCount}/${rooms.totalRooms}',
+                        icon: AppIcon.room,
+                        color: const Color(0xFF15803D),
+                        onTap: () => onNavigate(1),
+                      ),
+                      StatCard(
+                        title: 'Phòng trống',
+                        value: '${rooms.vacantCount}',
+                        icon: AppIcon.key,
+                        color: const Color(0xFF2563EB),
+                        onTap: () => onNavigate(1),
+                      ),
+                      StatCard(
+                        title: 'Đã thu tháng này',
+                        value: Formatters.vnd(revenue),
+                        icon: AppIcon.bank,
+                        color: const Color(0xFF0F766E),
+                        onTap: () => onNavigate(2),
+                      ),
+                      StatCard(
+                        title: 'Còn phải thu',
+                        value: Formatters.vnd(invoices.outstandingTotal),
+                        icon: AppIcon.alert,
+                        color: const Color(0xFFDC2626),
+                        onTap: () => onNavigate(2),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Tỷ lệ lấp đầy',
+                                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                              Text(
+                                '${(rooms.occupancyRate * 100).toStringAsFixed(0)}%',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: LinearProgressIndicator(
+                              value: rooms.occupancyRate,
+                              minHeight: 10,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${rooms.maintenanceCount} phòng đang sửa chữa',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text('${(rooms.occupancyRate * 100).toStringAsFixed(0)}% '
-                        '• ${rooms.maintenanceCount} phòng đang sửa chữa'),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Đã lập hóa đơn ${Formatters.monthLabel(thisMonth).toLowerCase()}: '
-                      '${Formatters.vnd(billed)}',
+                  ),
+                  const SectionTitle('Việc cần làm'),
+                  Card(
+                    child: Column(
+                      children: [
+                        _TodoTile(
+                          icon: AppIcon.invoice,
+                          text: '$needInvoice phòng chưa lập hóa đơn tháng này',
+                          done: needInvoice == 0,
+                          onTap: () => needInvoice > 0
+                              ? Navigator.of(context).push(
+                                  MaterialPageRoute(builder: (_) => const BatchInvoiceScreen()),
+                                )
+                              : onNavigate(1),
+                        ),
+                        const Divider(height: 1),
+                        _TodoTile(
+                          icon: AppIcon.qr,
+                          text: '${invoices.pendingConfirmCount} thanh toán chờ xác nhận',
+                          done: invoices.pendingConfirmCount == 0,
+                          onTap: () => onNavigate(2),
+                        ),
+                        const Divider(height: 1),
+                        _TodoTile(
+                          icon: AppIcon.contract,
+                          text: '${contracts.expiringCount} hợp đồng sắp/đã hết hạn',
+                          done: contracts.expiringCount == 0,
+                          onTap: () => onNavigate(1),
+                        ),
+                        const Divider(height: 1),
+                        _TodoTile(
+                          icon: AppIcon.issue,
+                          text: '${issues.openCount} sự cố chưa xử lý xong',
+                          done: issues.openCount == 0,
+                          onTap: () => onNavigate(3),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ),
-            const SectionTitle('Việc cần làm'),
-            Card(
-              child: Column(
-                children: [
-                  _TodoTile(
-                    icon: Icons.receipt_long,
-                    text: '$needInvoice phòng chưa lập hóa đơn tháng này',
-                    done: needInvoice == 0,
-                    onTap: () => onNavigate(1),
                   ),
-                  _TodoTile(
-                    icon: Icons.verified_outlined,
-                    text: '${invoices.pendingConfirmCount} thanh toán chờ xác nhận',
-                    done: invoices.pendingConfirmCount == 0,
-                    onTap: () => onNavigate(2),
-                  ),
-                  _TodoTile(
-                    icon: Icons.build_outlined,
-                    text: '${issues.openCount} sự cố chưa xử lý xong',
-                    done: issues.openCount == 0,
-                    onTap: () => onNavigate(3),
+                  const SectionTitle('Doanh thu 6 tháng gần nhất'),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 20, 12, 12),
+                      child: _RevenueChart(data: chartData),
+                    ),
                   ),
                 ],
-              ),
-            ),
-            const SectionTitle('Doanh thu 6 tháng gần nhất'),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 20, 12, 12),
-                child: _RevenueChart(data: chartData),
-              ),
-            ),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -155,7 +246,7 @@ class DashboardScreen extends StatelessWidget {
 }
 
 class _TodoTile extends StatelessWidget {
-  final IconData icon;
+  final AppIcon icon;
   final String text;
   final bool done;
   final VoidCallback onTap;
@@ -169,60 +260,83 @@ class _TodoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final color = done ? const Color(0xFF15803D) : const Color(0xFFD97706);
     return ListTile(
-      leading: Icon(icon),
-      title: Text(text),
-      trailing: done
-          ? const Icon(Icons.check_circle, color: Color(0xFF2E7D32))
-          : const Icon(Icons.chevron_right),
+      leading: AppSvgIcon(done ? AppIcon.check : icon, color: color, size: 20),
+      title: Text(text, style: const TextStyle(fontWeight: FontWeight.w500)),
+      trailing: const Icon(Icons.chevron_right),
       onTap: onTap,
     );
   }
 }
 
-/// Bieu do cot don gian tu ve bang Container (khong can thu vien bieu do).
 class _RevenueChart extends StatelessWidget {
   final List<MapEntry<String, int>> data;
 
   const _RevenueChart({required this.data});
 
-  String _short(int v) {
-    if (v >= 1000000) return '${(v / 1000000).toStringAsFixed(1)}tr';
-    if (v >= 1000) return '${(v / 1000).toStringAsFixed(0)}k';
-    return '$v';
-  }
-
   @override
   Widget build(BuildContext context) {
+    final maxVal = data.fold<int>(0, (m, e) => e.value > m ? e.value : m);
     final scheme = Theme.of(context).colorScheme;
-    final maxValue = data.fold<int>(0, (m, e) => e.value > m ? e.value : m);
-    const maxBarHeight = 120.0;
-
+    if (maxVal == 0) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: Center(child: Text('Chưa có dữ liệu doanh thu.')),
+      );
+    }
     return SizedBox(
-      height: maxBarHeight + 44,
+      height: 165,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          for (final e in data)
+          for (final entry in data)
             Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text(_short(e.value), style: const TextStyle(fontSize: 10)),
-                  const SizedBox(height: 4),
-                  Container(
-                    height: maxValue == 0
-                        ? 2.0
-                        : (e.value / maxValue * maxBarHeight).clamp(2.0, maxBarHeight).toDouble(),
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      entry.value == 0
+                          ? '0'
+                          : '${(entry.value / 1000000).toStringAsFixed(1)}tr',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text('T${e.key.split('-').last}', style: const TextStyle(fontSize: 11)),
-                ],
+                    const SizedBox(height: 4),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: FractionallySizedBox(
+                          heightFactor: entry.value == 0
+                              ? 0.04
+                              : (entry.value / maxVal).clamp(0.08, 1.0),
+                          child: Container(
+                            width: 26,
+                            decoration: BoxDecoration(
+                              gradient: entry.value == 0
+                                  ? null
+                                  : LinearGradient(
+                                      colors: [scheme.primary, scheme.secondary],
+                                      begin: Alignment.bottomCenter,
+                                      end: Alignment.topCenter,
+                                    ),
+                              color: entry.value == 0
+                                  ? scheme.surfaceContainerHighest
+                                  : null,
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      entry.key.substring(5),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
               ),
             ),
         ],

@@ -5,9 +5,9 @@ import '../../core/constants.dart';
 import '../../core/validators.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
 
-/// Man hinh dang ky tai khoan, chon vai tro Chu tro / Nguoi thue.
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -50,7 +50,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
     if (!mounted) return;
     if (ok) {
-      // Dang xuat ngay sau khi dang ky de quay ve man hinh Dang nhap
       await auth.signOut();
       await settings.setRememberedEmail(email);
       if (!mounted) return;
@@ -67,93 +66,116 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Tạo tài khoản')),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('Bạn là:', style: TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 8),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: UserRole.tenant,
-                      label: Text('Người thuê'),
-                      icon: Icon(Icons.person_outline),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text('Vai trò của bạn', style: TextStyle(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 10),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(
+                              value: UserRole.tenant,
+                              label: Text('Người thuê'),
+                              icon: AppSvgIcon(AppIcon.profile, size: 18),
+                            ),
+                            ButtonSegment(
+                              value: UserRole.landlord,
+                              label: Text('Chủ trọ'),
+                              icon: AppSvgIcon(AppIcon.home, size: 18),
+                            ),
+                          ],
+                          selected: {_role},
+                          onSelectionChanged: (s) => setState(() => _role = s.first),
+                        ),
+                        const SizedBox(height: 20),
+                        TextFormField(
+                          controller: _nameCtrl,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                            labelText: 'Họ và tên',
+                            prefixIcon: Padding(
+                              padding: EdgeInsets.all(12),
+                              child: AppSvgIcon(AppIcon.profile, size: 20),
+                            ),
+                          ),
+                          validator: (v) => Validators.required(v, field: 'Họ tên'),
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _emailCtrl,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration: const InputDecoration(
+                            labelText: 'Email',
+                            prefixIcon: Icon(Icons.email_outlined),
+                          ),
+                          validator: Validators.email,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _phoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          decoration: const InputDecoration(
+                            labelText: 'Số điện thoại',
+                            hintText: '0912345678 hoặc +84912345678',
+                            prefixIcon: Icon(Icons.phone_outlined),
+                          ),
+                          validator: Validators.phone,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _passwordCtrl,
+                          obscureText: _obscure,
+                          decoration: InputDecoration(
+                            labelText: 'Mật khẩu',
+                            helperText: 'Tối thiểu 8 ký tự, gồm chữ cái và chữ số',
+                            prefixIcon: const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: AppSvgIcon(AppIcon.lock, size: 20),
+                            ),
+                            suffixIcon: IconButton(
+                              onPressed: () => setState(() => _obscure = !_obscure),
+                              icon: Icon(
+                                _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                              ),
+                            ),
+                          ),
+                          validator: Validators.password,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _confirmCtrl,
+                          obscureText: _obscure,
+                          decoration: const InputDecoration(
+                            labelText: 'Nhập lại mật khẩu',
+                            prefixIcon: Padding(
+                              padding: EdgeInsets.all(12),
+                              child: AppSvgIcon(AppIcon.shield, size: 20),
+                            ),
+                          ),
+                          validator: (v) => Validators.confirmPassword(v, _passwordCtrl.text),
+                        ),
+                        const SizedBox(height: 24),
+                        LoadingButton(
+                          label: 'Đăng ký',
+                          icon: AppIcon.check,
+                          loading: busy,
+                          onPressed: _submit,
+                        ),
+                      ],
                     ),
-                    ButtonSegment(
-                      value: UserRole.landlord,
-                      label: Text('Chủ trọ'),
-                      icon: Icon(Icons.home_work_outlined),
-                    ),
-                  ],
-                  selected: {_role},
-                  onSelectionChanged: (s) => setState(() => _role = s.first),
-                ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _nameCtrl,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Họ và tên',
-                    prefixIcon: Icon(Icons.badge_outlined),
                   ),
-                  validator: (v) => Validators.required(v, field: 'Họ tên'),
                 ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Email',
-                    prefixIcon: Icon(Icons.email_outlined),
-                  ),
-                  validator: Validators.email,
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Số điện thoại',
-                    prefixIcon: Icon(Icons.phone_outlined),
-                  ),
-                  validator: Validators.phone,
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _passwordCtrl,
-                  obscureText: _obscure,
-                  decoration: InputDecoration(
-                    labelText: 'Mật khẩu',
-                    prefixIcon: const Icon(Icons.lock_outline),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
-                      onPressed: () => setState(() => _obscure = !_obscure),
-                    ),
-                  ),
-                  validator: Validators.password,
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _confirmCtrl,
-                  obscureText: _obscure,
-                  decoration: const InputDecoration(
-                    labelText: 'Nhập lại mật khẩu',
-                    prefixIcon: Icon(Icons.lock_reset),
-                  ),
-                  validator: (v) => Validators.confirmPassword(v, _passwordCtrl.text),
-                ),
-                const SizedBox(height: 24),
-                LoadingButton(
-                  label: 'Đăng ký',
-                  icon: Icons.person_add_alt_1,
-                  loading: busy,
-                  onPressed: _submit,
-                ),
-              ],
+              ),
             ),
           ),
         ),

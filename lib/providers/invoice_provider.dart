@@ -4,14 +4,36 @@ import '../models/app_user.dart';
 import '../models/invoice.dart';
 import '../models/room.dart';
 import '../services/invoice_calculator.dart';
+import '../services/local_notification_service.dart';
 import 'base_data_provider.dart';
 
-/// Quan ly hoa don: chu tro lap / xac nhan, nguoi thue xem / bao da thanh toan.
-class InvoiceProvider extends BaseDataProvider {
-  InvoiceProvider(super.service);
+class BatchInvoiceDraft {
+  final Room room;
+  final int electricOld;
+  final int electricNew;
+  final int waterOld;
+  final int waterNew;
+  final int otherFee;
+  final String otherFeeNote;
 
+  const BatchInvoiceDraft({
+    required this.room,
+    required this.electricOld,
+    required this.electricNew,
+    required this.waterOld,
+    required this.waterNew,
+    this.otherFee = 0,
+    this.otherFeeNote = '',
+  });
+}
+
+class InvoiceProvider extends BaseDataProvider {
+  InvoiceProvider(super.service, {LocalNotificationService? local})
+      : _local = local ?? LocalNotificationService.instance;
+
+  final LocalNotificationService _local;
   List<Invoice> _invoices = [];
-  String? _statusFilter; // null = tat ca
+  String? _statusFilter;
 
   List<Invoice> get invoices => _invoices;
   String? get statusFilter => _statusFilter;
@@ -30,32 +52,33 @@ class InvoiceProvider extends BaseDataProvider {
     return null;
   }
 
-  /// Kiem tra phong da co hoa don cua ky [month] chua (tranh lap trung).
   bool hasInvoiceFor(String roomId, String month) =>
       _invoices.any((i) => i.roomId == roomId && i.month == month);
 
-  // --------------------------- Thong ke --------------------------------
+  int unpaidTotalForRoom(String roomId) => _invoices
+      .where((i) => i.roomId == roomId && i.status != InvoiceStatus.paid)
+      .fold(0, (sum, i) => sum + i.total);
 
-  /// Doanh thu da thu duoc cua mot ky.
+  bool hasPendingPaymentForRoom(String roomId) => _invoices
+      .any((i) => i.roomId == roomId && i.status == InvoiceStatus.pending);
+
   int revenueOf(String month) => _invoices
       .where((i) => i.month == month && i.status == InvoiceStatus.paid)
       .fold(0, (sum, i) => sum + i.total);
 
-  /// Tong tien cua ky (ca da thu va chua thu).
   int billedOf(String month) =>
       _invoices.where((i) => i.month == month).fold(0, (sum, i) => sum + i.total);
 
-  /// Tong tien con no (chua thanh toan + cho xac nhan).
   int get outstandingTotal => _invoices
       .where((i) => i.status != InvoiceStatus.paid)
       .fold(0, (sum, i) => sum + i.total);
 
-  int get unpaidCount => _invoices.where((i) => i.status != InvoiceStatus.paid).length;
+  int get unpaidCount =>
+      _invoices.where((i) => i.status != InvoiceStatus.paid).length;
 
   int get pendingConfirmCount =>
       _invoices.where((i) => i.status == InvoiceStatus.pending).length;
 
-  /// Doanh thu [count] thang gan nhat (cu -> moi) de ve bieu do.
   List<MapEntry<String, int>> revenueLastMonths({int count = 6, DateTime? now}) {
     final today = now ?? DateTime.now();
     return List.generate(count, (index) {
@@ -65,13 +88,16 @@ class InvoiceProvider extends BaseDataProvider {
     });
   }
 
-  // --------------------------- Lang nghe -------------------------------
   @override
   void subscribe(AppUser user) {
     final stream = user.isLandlord
         ? service.landlordInvoices(user.uid)
         : service.tenantInvoices(user.uid);
-    listenTo<List<Invoice>>(stream, (data) => _invoices = data);
+    listenTo<List<Invoice>>(stream, (data) {
+      _invoices = data;
+      _local.syncInvoiceReminders(data, isLandlord: user.isLandlord);
+    });
+    _local.scheduleMonthlyMeterReminder(isLandlord: user.isLandlord);
   }
 
   @override
@@ -82,11 +108,53 @@ class InvoiceProvider extends BaseDataProvider {
     safeNotify();
   }
 
-  // ---------------------------- Thao tac -------------------------------
+  Invoice _buildInvoice({
+    required AppUser landlord,
+    required Room room,
+    required String month,
+    required int electricOld,
+    required int electricNew,
+    required int waterOld,
+    required int waterNew,
+    required int otherFee,
+    required String otherFeeNote,
+  }) {
+    final breakdown = InvoiceCalculator.calculate(
+      roomPrice: room.price,
+      electricOld: electricOld,
+      electricNew: electricNew,
+      electricPrice: landlord.electricPrice,
+      waterOld: waterOld,
+      waterNew: waterNew,
+      waterPrice: landlord.waterPrice,
+      serviceFee: landlord.serviceFee,
+      otherFee: otherFee,
+    );
+    return Invoice(
+      id: Invoice.buildId(room.id, month),
+      landlordId: landlord.uid,
+      tenantId: room.tenantId ?? room.effectiveTenantIds.first,
+      tenantIds: room.effectiveTenantIds,
+      tenantName: room.tenantName ?? '',
+      roomId: room.id,
+      roomName: room.name,
+      month: month,
+      roomPrice: room.price,
+      electricOld: electricOld,
+      electricNew: electricNew,
+      electricPrice: landlord.electricPrice,
+      waterOld: waterOld,
+      waterNew: waterNew,
+      waterPrice: landlord.waterPrice,
+      serviceFee: landlord.serviceFee,
+      otherFee: otherFee,
+      otherFeeNote: otherFeeNote.trim(),
+      total: breakdown.total,
+      createdAt: DateTime.now(),
+      dueDate: InvoiceCalculator.dueDateFor(Formatters.monthFromKey(month)),
+    );
+  }
 
-  /// Chu tro lap hoa don cho [room] o ky [month].
-  ///
-  /// Don gia dien, nuoc, phi dich vu lay tu cai dat cua chu tro hien tai.
   Future<String?> createInvoice({
     required Room room,
     required String month,
@@ -107,48 +175,110 @@ class InvoiceProvider extends BaseDataProvider {
     }
 
     return guard(() async {
-      // Tinh tien bang lop nghiep vu (da duoc Unit Test).
-      final breakdown = InvoiceCalculator.calculate(
-        roomPrice: room.price,
+      final invoice = _buildInvoice(
+        landlord: landlord,
+        room: room,
+        month: month,
         electricOld: electricOld,
         electricNew: electricNew,
-        electricPrice: landlord.electricPrice,
         waterOld: waterOld,
         waterNew: waterNew,
-        waterPrice: landlord.waterPrice,
-        serviceFee: landlord.serviceFee,
+        otherFee: otherFee,
+        otherFeeNote: otherFeeNote,
+      );
+      await service.createInvoice(invoice);
+    });
+  }
+
+  Future<String?> createBatchInvoices({
+    required String month,
+    required List<BatchInvoiceDraft> drafts,
+  }) async {
+    final landlord = currentUser;
+    if (landlord == null || !landlord.isLandlord) {
+      return 'Chỉ chủ trọ mới được lập hóa đơn';
+    }
+    if (drafts.isEmpty) return 'Không có phòng nào để lập hóa đơn';
+
+    return guard(() async {
+      final list = <Invoice>[];
+      for (final d in drafts) {
+        if (!d.room.isOccupied || hasInvoiceFor(d.room.id, month)) continue;
+        list.add(_buildInvoice(
+          landlord: landlord,
+          room: d.room,
+          month: month,
+          electricOld: d.electricOld,
+          electricNew: d.electricNew,
+          waterOld: d.waterOld,
+          waterNew: d.waterNew,
+          otherFee: d.otherFee,
+          otherFeeNote: d.otherFeeNote,
+        ));
+      }
+      if (list.isEmpty) {
+        throw ArgumentError('Tất cả phòng đã có hóa đơn kỳ này.');
+      }
+      await service.createBatchInvoices(list);
+    });
+  }
+
+  Future<String?> updateInvoice({
+    required Invoice original,
+    required int electricOld,
+    required int electricNew,
+    required int waterOld,
+    required int waterNew,
+    int otherFee = 0,
+    String otherFeeNote = '',
+  }) async {
+    if (original.isPaid) return 'Không thể sửa hóa đơn đã thanh toán';
+    return guard(() async {
+      final breakdown = InvoiceCalculator.calculate(
+        roomPrice: original.roomPrice,
+        electricOld: electricOld,
+        electricNew: electricNew,
+        electricPrice: original.electricPrice,
+        waterOld: waterOld,
+        waterNew: waterNew,
+        waterPrice: original.waterPrice,
+        serviceFee: original.serviceFee,
         otherFee: otherFee,
       );
-      final invoice = Invoice(
-        id: Invoice.buildId(room.id, month),
-        landlordId: landlord.uid,
-        tenantId: room.tenantId!,
-        tenantName: room.tenantName ?? '',
-        roomId: room.id,
-        roomName: room.name,
-        month: month,
-        roomPrice: room.price,
+      final updated = Invoice(
+        id: original.id,
+        landlordId: original.landlordId,
+        tenantId: original.tenantId,
+        tenantIds: original.tenantIds,
+        tenantName: original.tenantName,
+        roomId: original.roomId,
+        roomName: original.roomName,
+        month: original.month,
+        roomPrice: original.roomPrice,
         electricOld: electricOld,
         electricNew: electricNew,
-        electricPrice: landlord.electricPrice,
+        electricPrice: original.electricPrice,
         waterOld: waterOld,
         waterNew: waterNew,
-        waterPrice: landlord.waterPrice,
-        serviceFee: landlord.serviceFee,
+        waterPrice: original.waterPrice,
+        serviceFee: original.serviceFee,
         otherFee: otherFee,
         otherFeeNote: otherFeeNote.trim(),
         total: breakdown.total,
-        createdAt: DateTime.now(),
-        dueDate: InvoiceCalculator.dueDateFor(Formatters.monthFromKey(month)),
+        status: original.status,
+        createdAt: original.createdAt,
+        dueDate: original.dueDate,
+        paidAt: original.paidAt,
       );
-      await service.createInvoice(invoice);
+      await service.updateInvoice(updated);
     });
   }
 
   Future<String?> tenantReportPaid(Invoice invoice) =>
       guard(() => service.tenantReportPaid(invoice));
 
-  Future<String?> confirmPaid(Invoice invoice) => guard(() => service.confirmPaid(invoice));
+  Future<String?> confirmPaid(Invoice invoice) =>
+      guard(() => service.confirmPaid(invoice));
 
   Future<String?> deleteInvoice(Invoice invoice) =>
       guard(() => service.deleteInvoice(invoice));

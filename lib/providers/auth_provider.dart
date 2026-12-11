@@ -5,11 +5,6 @@ import 'package:flutter/foundation.dart';
 import '../models/app_user.dart';
 import '../services/auth_service.dart';
 
-/// Quan ly trang thai dang nhap va ho so nguoi dung hien tai.
-///
-/// Luong hoat dong:
-///   Firebase Auth (uid) -> lang nghe ho so Firestore -> [user] thay doi
-///   -> AuthGate tu dong dieu huong sang man hinh phu hop voi vai tro.
 class AuthProvider extends ChangeNotifier {
   final AuthService _service;
 
@@ -34,13 +29,10 @@ class AuthProvider extends ChangeNotifier {
     );
   }
 
-  /// Dang kiem tra phien dang nhap luc mo app (hien Splash).
   bool get isInitializing => _initializing;
-
-  /// Dang goi API (hien loading tren nut bam).
   bool get isBusy => _busy;
-
   bool get isLoggedIn => _uid != null;
+  bool get isEmailVerified => _service.isEmailVerified;
   String? get uid => _uid;
   AppUser? get user => _user;
   String? get error => _error;
@@ -54,8 +46,6 @@ class AuthProvider extends ChangeNotifier {
       _safeNotify();
       return;
     }
-    // Lang nghe ho so theo thoi gian thuc: khi nguoi thue duoc gan phong
-    // hoac chu tro doi bang gia, giao dien cap nhat ngay.
     _profileSub = _service.profileStream(uid).listen(
       (profile) {
         _user = profile;
@@ -91,7 +81,24 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> sendPasswordReset(String email) =>
       _run(() => _service.sendPasswordReset(email));
 
-  /// Cap nhat ho so (ten, sdt, bang gia, vi tri...) cua nguoi dung hien tai.
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) =>
+      _run(() => _service.changePassword(
+            currentPassword: currentPassword,
+            newPassword: newPassword,
+          ));
+
+  Future<bool> sendEmailVerification() =>
+      _run(() => _service.sendEmailVerification());
+
+  Future<bool> checkEmailVerified() async {
+    final verified = await _service.reloadAndCheckEmailVerified();
+    _safeNotify();
+    return verified;
+  }
+
   Future<bool> updateProfile(Map<String, dynamic> data) {
     final uid = _uid;
     if (uid == null) return Future.value(false);
@@ -107,7 +114,6 @@ class AuthProvider extends ChangeNotifier {
     _safeNotify();
   }
 
-  /// Bao boc mot thao tac bat dong bo: bat/tat trang thai busy va bat loi.
   Future<bool> _run(Future<void> Function() action) async {
     _busy = true;
     _error = null;

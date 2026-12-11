@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/constants.dart';
 import '../../core/validators.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/responsive_layout.dart';
 import '../common/map_screen.dart';
 
-/// Cai dat cua chu tro: thong tin nha tro, bang gia, tai khoan nhan tien, vi tri.
 class LandlordSettingsScreen extends StatefulWidget {
   const LandlordSettingsScreen({super.key});
 
@@ -22,7 +24,10 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
   late final TextEditingController _electric;
   late final TextEditingController _water;
   late final TextEditingController _service;
-  late final TextEditingController _bank;
+  late final TextEditingController _bankAccount;
+  late final TextEditingController _bankOwner;
+  late final TextEditingController _bankInfoFallback;
+  String? _bankBin;
   LatLng? _location;
 
   @override
@@ -34,13 +39,25 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
     _electric = TextEditingController(text: '${u.electricPrice}');
     _water = TextEditingController(text: '${u.waterPrice}');
     _service = TextEditingController(text: '${u.serviceFee}');
-    _bank = TextEditingController(text: u.bankInfo);
+    _bankAccount = TextEditingController(text: u.bankAccount);
+    _bankOwner = TextEditingController(text: u.bankOwner);
+    _bankInfoFallback = TextEditingController(text: u.bankInfo);
+    _bankBin = u.bankBin.isNotEmpty ? u.bankBin : null;
     if (u.hasLocation) _location = LatLng(u.latitude!, u.longitude!);
   }
 
   @override
   void dispose() {
-    for (final c in [_houseName, _address, _electric, _water, _service, _bank]) {
+    for (final c in [
+      _houseName,
+      _address,
+      _electric,
+      _water,
+      _service,
+      _bankAccount,
+      _bankOwner,
+      _bankInfoFallback,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -57,19 +74,30 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthProvider>();
+    final bin = _bankBin ?? '';
+    final acc = _bankAccount.text.trim();
+    final owner = _bankOwner.text.trim().toUpperCase();
+    final bankShort = VietQrBanks.byBin(bin)?.shortName ?? bin;
+    final computedInfo = (bin.isNotEmpty && acc.isNotEmpty)
+        ? '$bankShort - $acc${owner.isNotEmpty ? ' - $owner' : ''}'
+        : _bankInfoFallback.text.trim();
+
     final ok = await auth.updateProfile({
       'houseName': _houseName.text.trim(),
       'address': _address.text.trim(),
       'electricPrice': int.parse(_electric.text.trim()),
       'waterPrice': int.parse(_water.text.trim()),
       'serviceFee': int.parse(_service.text.trim()),
-      'bankInfo': _bank.text.trim(),
+      'bankBin': bin,
+      'bankAccount': acc,
+      'bankOwner': owner,
+      'bankInfo': computedInfo,
       'latitude': _location?.latitude,
       'longitude': _location?.longitude,
     });
     if (!mounted) return;
     if (ok) {
-      showSnack(context, 'Đã lưu cài đặt. Bảng giá mới áp dụng cho hóa đơn lập từ bây giờ.');
+      showSnack(context, 'Đã lưu cài đặt nhà trọ, bảng giá & VietQR.');
       Navigator.pop(context);
     } else {
       showSnack(context, auth.error ?? 'Lưu thất bại', error: true);
@@ -80,74 +108,125 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
   Widget build(BuildContext context) {
     final busy = context.select<AuthProvider, bool>((a) => a.isBusy);
     return Scaffold(
-      appBar: AppBar(title: const Text('Nhà trọ & bảng giá')),
+      appBar: AppBar(title: const Text('Nhà trọ, bảng giá & VietQR')),
       body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const SectionTitle('Thông tin nhà trọ'),
-              TextFormField(
-                controller: _houseName,
-                decoration: const InputDecoration(labelText: 'Tên nhà trọ'),
-                validator: (v) => Validators.required(v, field: 'Tên nhà trọ'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _address,
-                decoration: const InputDecoration(labelText: 'Địa chỉ'),
-              ),
-              const SizedBox(height: 12),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.map_outlined),
-                  title: const Text('Vị trí trên bản đồ'),
-                  subtitle: Text(
-                    _location == null
-                        ? 'Chưa chọn - người thuê sẽ không xem được bản đồ'
-                        : '${_location!.latitude.toStringAsFixed(5)}, '
-                            '${_location!.longitude.toStringAsFixed(5)}',
+        child: ResponsiveCenter(
+          maxWidth: 720,
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const SectionTitle('Thông tin nhà trọ'),
+                TextFormField(
+                  controller: _houseName,
+                  decoration: const InputDecoration(labelText: 'Tên nhà trọ'),
+                  validator: (v) => Validators.required(v, field: 'Tên nhà trọ'),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _address,
+                  decoration: const InputDecoration(labelText: 'Địa chỉ'),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: ListTile(
+                    leading: const AppSvgIcon(AppIcon.mapPin),
+                    title: const Text('Vị trí trên bản đồ'),
+                    subtitle: Text(
+                      _location == null
+                          ? 'Chưa chọn - người thuê sẽ không xem được bản đồ'
+                          : '${_location!.latitude.toStringAsFixed(5)}, '
+                              '${_location!.longitude.toStringAsFixed(5)}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _pickLocation,
                   ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _pickLocation,
                 ),
-              ),
-              const SectionTitle('Bảng giá'),
-              TextFormField(
-                controller: _electric,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Giá điện', suffixText: '₫ / kWh'),
-                validator: (v) => Validators.nonNegativeInt(v, field: 'Giá điện'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _water,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Giá nước', suffixText: '₫ / m³'),
-                validator: (v) => Validators.nonNegativeInt(v, field: 'Giá nước'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _service,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Phí dịch vụ (rác, wifi...)',
-                  suffixText: '₫ / tháng',
+                const SectionTitle('Bảng giá dịch vụ'),
+                TextFormField(
+                  controller: _electric,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Giá điện',
+                    suffixText: '₫ / kWh',
+                    prefixIcon: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: AppSvgIcon(AppIcon.bolt, size: 20),
+                    ),
+                  ),
+                  validator: (v) => Validators.nonNegativeInt(v, field: 'Giá điện'),
                 ),
-                validator: (v) => Validators.nonNegativeInt(v, field: 'Phí dịch vụ'),
-              ),
-              const SectionTitle('Tài khoản nhận tiền'),
-              TextFormField(
-                controller: _bank,
-                decoration: const InputDecoration(
-                  labelText: 'Ngân hàng - Số TK - Chủ TK',
-                  hintText: 'VD: Vietcombank - 0123456789 - NGUYEN VAN A',
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _water,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Giá nước',
+                    suffixText: '₫ / m³',
+                    prefixIcon: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: AppSvgIcon(AppIcon.water, size: 20),
+                    ),
+                  ),
+                  validator: (v) => Validators.nonNegativeInt(v, field: 'Giá nước'),
                 ),
-              ),
-              const SizedBox(height: 24),
-              LoadingButton(label: 'Lưu cài đặt', loading: busy, onPressed: _save),
-            ],
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _service,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Phí dịch vụ (rác, wifi...)',
+                    suffixText: '₫ / tháng',
+                  ),
+                  validator: (v) => Validators.nonNegativeInt(v, field: 'Phí dịch vụ'),
+                ),
+                const SectionTitle('Tài khoản ngân hàng & VietQR'),
+                DropdownButtonFormField<String>(
+                  initialValue: _bankBin,
+                  decoration: const InputDecoration(
+                    labelText: 'Ngân hàng nhận tiền',
+                    prefixIcon: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: AppSvgIcon(AppIcon.bank, size: 20),
+                    ),
+                  ),
+                  items: [
+                    for (final b in VietQrBanks.supported)
+                      DropdownMenuItem(value: b.bin, child: Text(b.fullName)),
+                  ],
+                  onChanged: (v) => setState(() => _bankBin = v),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _bankAccount,
+                  decoration: const InputDecoration(
+                    labelText: 'Số tài khoản',
+                    hintText: 'VD: 0123456789',
+                  ),
+                  validator: (v) => Validators.bankAccount(
+                    v,
+                    isRequired: _bankBin != null && _bankBin!.isNotEmpty,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _bankOwner,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên chủ tài khoản (không dấu)',
+                    hintText: 'VD: NGUYEN VAN A',
+                  ),
+                ),
+                const SizedBox(height: 24),
+                LoadingButton(
+                  label: 'Lưu cài đặt',
+                  icon: AppIcon.check,
+                  loading: busy,
+                  onPressed: _save,
+                ),
+              ],
+            ),
           ),
         ),
       ),

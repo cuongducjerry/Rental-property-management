@@ -14,27 +14,72 @@ void main() {
       expect(Validators.email('abc.gmail.com'), isNotNull);
     });
 
-    test('mat khau toi thieu 6 ky tu', () {
-      expect(Validators.password('12345'), isNotNull);
-      expect(Validators.password('123456'), isNull);
+    test('mat khau manh toi thieu 8 ky tu gom chu va so', () {
+      expect(Validators.password('1234567'), isNotNull);
+      expect(Validators.password('abcdefgh'), isNotNull);
+      expect(Validators.password('12345678'), isNotNull);
+      expect(Validators.password('SmartTro1'), isNull);
     });
 
-    test('so dien thoai Viet Nam 10 so bat dau bang 0', () {
+    test('so dien thoai Viet Nam ho tro 0xxx va +84xxx', () {
       expect(Validators.phone('0912345678'), isNull);
+      expect(Validators.phone('+84912345678'), isNull);
+      expect(Validators.phone('0912 345 678'), isNull);
       expect(Validators.phone('912345678'), isNotNull);
       expect(Validators.phone('09123abc78'), isNotNull);
+      expect(Validators.normalizePhone('+84 912-345-678'), '0912345678');
     });
 
-    test('chi so moi phai lon hon hoac bang chi so cu', () {
+    test('cccd 12 chu so', () {
+      expect(Validators.cccd('001201012345'), isNull);
+      expect(Validators.cccd('12345'), isNotNull);
+      expect(Validators.cccd('00120101234a'), isNotNull);
+      expect(Validators.cccd('', isRequired: false), isNull);
+    });
+
+    test('so tai khoan ngan hang', () {
+      expect(Validators.bankAccount('0123456789', isRequired: true), isNull);
+      expect(Validators.bankAccount('123', isRequired: true), isNotNull);
+      expect(Validators.bankAccount('', isRequired: true), isNotNull);
+      expect(Validators.bankAccount('', isRequired: false), isNull);
+    });
+
+    test('intRange va positiveDouble theo bien do', () {
+      expect(Validators.intRange('5', min: 1, max: 28), isNull);
+      expect(Validators.intRange('0', min: 1, max: 28), isNotNull);
+      expect(Validators.intRange('29', min: 1, max: 28), isNotNull);
+      expect(Validators.positiveDouble('25.5', min: 5, max: 500), isNull);
+      expect(Validators.positiveDouble('3', min: 5, max: 500), isNotNull);
+    });
+
+    test('chi so moi phai lon hon hoac bang chi so cu va phat hien dot bien', () {
       expect(Validators.meterReading('120', 100), isNull);
       expect(Validators.meterReading('100', 100), isNull);
       expect(Validators.meterReading('99', 100), isNotNull);
       expect(Validators.meterReading('abc', 100), isNotNull);
+      expect(
+        Validators.isAnomalousReading(
+          electricOld: 100,
+          electricNew: 1200,
+          waterOld: 10,
+          waterNew: 15,
+        ),
+        isTrue,
+      );
+      expect(
+        Validators.isAnomalousReading(
+          electricOld: 100,
+          electricNew: 250,
+          waterOld: 10,
+          waterNew: 20,
+        ),
+        isFalse,
+      );
     });
 
     test('nhap lai mat khau phai khop', () {
-      expect(Validators.confirmPassword('abcdef', 'abcdef'), isNull);
-      expect(Validators.confirmPassword('abcdeg', 'abcdef'), isNotNull);
+      expect(Validators.confirmPassword('abcdef12', 'abcdef12'), isNull);
+      expect(Validators.confirmPassword('abcdeg12', 'abcdef12'), isNotNull);
     });
 
     test('ma phong gom 6 ky tu chu so', () {
@@ -77,7 +122,6 @@ void main() {
       for (final ch in code.split('')) {
         expect(InviteCode.alphabet.contains(ch), isTrue);
       }
-      // Ma hop le theo Validators.
       expect(Validators.inviteCode(code), isNull);
     });
 

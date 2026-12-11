@@ -3,7 +3,6 @@ import '../models/app_user.dart';
 import '../services/local_notification_service.dart';
 import 'base_data_provider.dart';
 
-/// Quan ly thong bao trong app + hien Local Notification khi co thong bao moi.
 class NotificationProvider extends BaseDataProvider {
   NotificationProvider(super.service, {LocalNotificationService? local})
       : _local = local ?? LocalNotificationService.instance;
@@ -11,8 +10,6 @@ class NotificationProvider extends BaseDataProvider {
   final LocalNotificationService _local;
 
   List<AppNotification> _items = [];
-
-  /// Cac id da thay - dung de chi hien popup cho thong bao THUC SU moi.
   final Set<String> _seenIds = {};
   bool _firstSnapshot = true;
 
@@ -27,14 +24,25 @@ class NotificationProvider extends BaseDataProvider {
   void _onData(List<AppNotification> data) {
     _items = data;
     if (_firstSnapshot) {
-      // Lan dau mo app: chi ghi nhan, khong ban popup cho thong bao cu.
       _seenIds.addAll(data.map((n) => n.id));
       _firstSnapshot = false;
+      final unread = data.where((n) => !n.read).length;
+      if (unread > 0) {
+        _local.show(
+          id: 990001,
+          title: 'SmartTro',
+          body: 'Bạn có $unread thông báo chưa đọc.',
+        );
+      }
       return;
     }
     for (final n in data) {
       if (_seenIds.add(n.id) && !n.read) {
-        _local.show(id: n.id.hashCode & 0x7fffffff, title: n.title, body: n.body);
+        _local.show(
+          id: n.id.hashCode & 0x7fffffff,
+          title: n.title,
+          body: n.body,
+        );
       }
     }
   }
@@ -55,7 +63,6 @@ class NotificationProvider extends BaseDataProvider {
         _items.where((n) => !n.read).map((n) => n.id).toList(),
       ));
 
-  /// Xoa ngay khoi danh sach cuc bo (bat buoc voi Dismissible) roi moi xoa tren server.
   Future<void> delete(AppNotification n) {
     _items = _items.where((x) => x.id != n.id).toList();
     safeNotify();

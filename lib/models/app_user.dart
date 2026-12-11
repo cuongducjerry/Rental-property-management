@@ -3,32 +3,25 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/constants.dart';
 import 'model_utils.dart';
 
-/// Nguoi dung cua he thong (collection `users`, id = uid cua Firebase Auth).
-///
-/// - Chu tro: co them thong tin nha tro, bang gia dien nuoc, tai khoan ngan hang
-///   va toa do tren ban do.
-/// - Nguoi thue: co `landlordId` va `roomId` sau khi vao phong bang ma moi.
 class AppUser {
   final String uid;
   final String name;
   final String email;
   final String phone;
   final String role;
-
-  // ----- Thong tin rieng cua nguoi thue -----
   final String? landlordId;
   final String? roomId;
-
-  // ----- Thong tin rieng cua chu tro -----
   final String houseName;
   final String address;
   final double? latitude;
   final double? longitude;
-  final int electricPrice; // VND/kWh
-  final int waterPrice; // VND/m3
-  final int serviceFee; // VND/thang
-  final String bankInfo; // VD: "Vietcombank - 0123456789 - NGUYEN VAN A"
-
+  final int electricPrice;
+  final int waterPrice;
+  final int serviceFee;
+  final String bankInfo;
+  final String bankBin;
+  final String bankAccount;
+  final String bankOwner;
   final DateTime createdAt;
 
   const AppUser({
@@ -47,17 +40,26 @@ class AppUser {
     this.waterPrice = Defaults.waterPrice,
     this.serviceFee = Defaults.serviceFee,
     this.bankInfo = '',
+    this.bankBin = '',
+    this.bankAccount = '',
+    this.bankOwner = '',
     required this.createdAt,
   });
 
   bool get isLandlord => role == UserRole.landlord;
   bool get isTenant => role == UserRole.tenant;
-
-  /// Nguoi thue da duoc gan vao phong chua.
   bool get hasRoom => roomId != null && roomId!.isNotEmpty;
-
-  /// Chu tro da chon vi tri nha tro tren ban do chua.
   bool get hasLocation => latitude != null && longitude != null;
+  bool get hasVietQr => bankBin.isNotEmpty && bankAccount.isNotEmpty;
+
+  String get displayBankInfo {
+    if (hasVietQr) {
+      final bank = VietQrBanks.byBin(bankBin)?.shortName ?? bankBin;
+      final ownerPart = bankOwner.isNotEmpty ? ' - $bankOwner' : '';
+      return '$bank - $bankAccount$ownerPart';
+    }
+    return bankInfo;
+  }
 
   factory AppUser.fromMap(String uid, Map<String, dynamic> map) {
     return AppUser(
@@ -76,6 +78,9 @@ class AppUser {
       waterPrice: readInt(map['waterPrice'], Defaults.waterPrice),
       serviceFee: readInt(map['serviceFee'], Defaults.serviceFee),
       bankInfo: map['bankInfo'] as String? ?? '',
+      bankBin: map['bankBin'] as String? ?? '',
+      bankAccount: map['bankAccount'] as String? ?? '',
+      bankOwner: map['bankOwner'] as String? ?? '',
       createdAt: readDate(map['createdAt']),
     );
   }
@@ -95,7 +100,10 @@ class AppUser {
       'electricPrice': electricPrice,
       'waterPrice': waterPrice,
       'serviceFee': serviceFee,
-      'bankInfo': bankInfo,
+      'bankInfo': displayBankInfo,
+      'bankBin': bankBin,
+      'bankAccount': bankAccount,
+      'bankOwner': bankOwner,
       'createdAt': Timestamp.fromDate(createdAt),
     };
   }

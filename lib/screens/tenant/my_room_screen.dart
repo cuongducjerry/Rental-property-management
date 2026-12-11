@@ -6,16 +6,20 @@ import '../../core/constants.dart';
 import '../../core/formatters.dart';
 import '../../models/invoice.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/contract_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../providers/room_provider.dart';
+import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/house_map.dart';
+import '../../widgets/responsive_layout.dart';
 import '../common/chat_screen.dart';
+import '../common/contract_detail_screen.dart';
 import '../common/invoice_detail_screen.dart';
 import '../common/map_screen.dart';
 import '../common/notifications_screen.dart';
+import '../common/residents_screen.dart';
 
-/// Trang chu nguoi thue: phong dang o, hoa don can dong, chu tro, ban do.
 class MyRoomScreen extends StatelessWidget {
   final VoidCallback onOpenInvoices;
 
@@ -28,8 +32,9 @@ class MyRoomScreen extends StatelessWidget {
     final room = roomProvider.myRoom;
     final landlord = roomProvider.landlord;
     final invoices = context.watch<InvoiceProvider>().invoices;
+    final contracts = context.watch<ContractProvider>();
+    final scheme = Theme.of(context).colorScheme;
 
-    // Hoa don can thanh toan gan nhat.
     Invoice? due;
     for (final inv in invoices) {
       if (inv.status == InvoiceStatus.unpaid) {
@@ -45,140 +50,218 @@ class MyRoomScreen extends StatelessWidget {
       ),
       body: room == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text('Xin chào, ${me?.name ?? ''} 👋',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 12),
-                Card(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
+          : ResponsiveCenter(
+              maxWidth: 860,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [scheme.primary, scheme.secondary],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: scheme.primary.withValues(alpha: 0.25),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Phòng ${room.name}',
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                          'Xin chào, ${me?.name ?? ''}',
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 13),
                         ),
-                        const SizedBox(height: 4),
-                        Text('Tầng ${room.floor} • ${room.area.toStringAsFixed(1)} m² • '
-                            '${Formatters.vnd(room.price)}/tháng'),
-                        const SizedBox(height: 4),
-                        Text('Chỉ số hiện tại: điện ${room.electricIndex} kWh • '
-                            'nước ${room.waterIndex} m³'),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Phòng ${room.name}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Tầng ${room.floor} • ${room.area.toStringAsFixed(1)} m² • '
+                          '${Formatters.vnd(room.price)}/tháng',
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.92)),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Chỉ số hiện tại: Điện ${room.electricIndex} kWh • Nước ${room.waterIndex} m³',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.88),
+                            fontSize: 12,
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                // The hoa don can dong.
-                Card(
-                  child: ListTile(
-                    leading: Icon(
-                      due == null ? Icons.check_circle : Icons.warning_amber_rounded,
-                      color: due == null ? const Color(0xFF2E7D32) : const Color(0xFFC62828),
-                      size: 36,
+                  const SizedBox(height: 12),
+                  Card(
+                    child: ListTile(
+                      leading: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: (due == null ? const Color(0xFF15803D) : const Color(0xFFDC2626))
+                              .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: AppSvgIcon(
+                          due == null ? AppIcon.check : AppIcon.invoice,
+                          color: due == null ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+                        ),
+                      ),
+                      title: Text(
+                        due == null
+                            ? 'Bạn không còn hóa đơn nào cần thanh toán'
+                            : '${Formatters.monthLabel(due.month)}: ${Formatters.vnd(due.total)}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: due == null
+                          ? null
+                          : Text('Hạn đóng ${Formatters.date(due.dueDate)} — bấm để xem VietQR'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: due == null
+                          ? onOpenInvoices
+                          : () => Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => InvoiceDetailScreen(invoiceId: due!.id),
+                              )),
                     ),
-                    title: Text(due == null
-                        ? 'Bạn không còn hóa đơn nào cần thanh toán'
-                        : '${Formatters.monthLabel(due.month)}: ${Formatters.vnd(due.total)}'),
-                    subtitle: due == null
-                        ? null
-                        : Text('Hạn đóng ${Formatters.date(due.dueDate)} - bấm để xem chi tiết'),
-                    onTap: due == null
-                        ? onOpenInvoices
-                        : () => Navigator.of(context).push(MaterialPageRoute(
-                              builder: (_) => InvoiceDetailScreen(invoiceId: due!.id),
-                            )),
                   ),
-                ),
-                if (landlord != null) ...[
-                  const SectionTitle('Chủ trọ'),
+                  const SectionTitle('Hợp đồng & Cư dân'),
                   Card(
                     child: Column(
                       children: [
                         ListTile(
-                          leading: const CircleAvatar(child: Icon(Icons.home_work_outlined)),
-                          title: Text(landlord.name),
-                          subtitle: Text(landlord.phone),
-                          trailing: IconButton.filledTonal(
-                            tooltip: 'Nhắn tin',
-                            icon: const Icon(Icons.chat_outlined),
-                            onPressed: me == null
-                                ? null
-                                : () => Navigator.of(context).push(MaterialPageRoute(
-                                      builder: (_) => ChatScreen(
-                                        landlordId: landlord.uid,
-                                        tenantId: me.uid,
-                                        partnerName: landlord.name,
-                                      ),
-                                    )),
+                          leading: const AppSvgIcon(AppIcon.contract),
+                          title: const Text('Hợp đồng thuê phòng'),
+                          subtitle: Text(
+                            contracts.activeContractForRoom(room.id) == null
+                                ? 'Chưa có hợp đồng'
+                                : 'Hạn đến ${Formatters.date(contracts.activeContractForRoom(room.id)!.endDate)}',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => ContractDetailScreen(room: room)),
                           ),
                         ),
                         const Divider(height: 1),
-                        InfoTile(
-                          icon: Icons.bolt,
-                          text: 'Điện ${Formatters.vnd(landlord.electricPrice)}/kWh • '
-                              'Nước ${Formatters.vnd(landlord.waterPrice)}/m³',
+                        ListTile(
+                          leading: const AppSvgIcon(AppIcon.residents),
+                          title: const Text('Thành viên ở cùng'),
+                          subtitle: Text(
+                            '${contracts.residentsForRoom(room.id).length}/${room.maxPeople} người',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => ResidentsScreen(room: room)),
+                          ),
                         ),
-                        InfoTile(
-                          icon: Icons.wifi,
-                          text: 'Phí dịch vụ ${Formatters.vnd(landlord.serviceFee)}/tháng',
-                        ),
-                        if (landlord.address.isNotEmpty)
-                          InfoTile(icon: Icons.place_outlined, text: landlord.address),
                       ],
                     ),
                   ),
-                  if (landlord.hasLocation) ...[
-                    const SectionTitle('Vị trí nhà trọ'),
+                  if (landlord != null) ...[
+                    const SectionTitle('Chủ trọ & Bảng giá'),
                     Card(
-                      clipBehavior: Clip.antiAlias,
                       child: Column(
                         children: [
-                          SizedBox(
-                            height: 200,
-                            child: HouseMap(
-                              center: LatLng(landlord.latitude!, landlord.longitude!),
-                              marker: LatLng(landlord.latitude!, landlord.longitude!),
+                          ListTile(
+                            leading: const CircleAvatar(child: AppSvgIcon(AppIcon.profile, size: 20)),
+                            title: Text(landlord.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text(landlord.phone),
+                            trailing: IconButton.filledTonal(
+                              tooltip: 'Nhắn tin',
+                              icon: const AppSvgIcon(AppIcon.chat, size: 20),
+                              onPressed: me == null
+                                  ? null
+                                  : () => Navigator.of(context).push(MaterialPageRoute(
+                                        builder: (_) => ChatScreen(
+                                          landlordId: landlord.uid,
+                                          tenantId: me.uid,
+                                          partnerName: landlord.name,
+                                        ),
+                                      )),
                             ),
                           ),
-                          ListTile(
-                            leading: const Icon(Icons.fullscreen),
-                            title: const Text('Xem bản đồ lớn'),
-                            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                              builder: (_) => MapViewScreen(
-                                title: landlord.houseName,
-                                address: landlord.address,
-                                latitude: landlord.latitude!,
-                                longitude: landlord.longitude!,
-                              ),
-                            )),
+                          const Divider(height: 1),
+                          InfoTile(
+                            icon: AppIcon.bolt,
+                            text: 'Điện ${Formatters.vnd(landlord.electricPrice)}/kWh',
                           ),
+                          InfoTile(
+                            icon: AppIcon.water,
+                            text: 'Nước ${Formatters.vnd(landlord.waterPrice)}/m³ • '
+                                'Phí dịch vụ ${Formatters.vnd(landlord.serviceFee)}/tháng',
+                          ),
+                          if (landlord.address.isNotEmpty)
+                            InfoTile(icon: AppIcon.mapPin, text: landlord.address),
                         ],
                       ),
                     ),
+                    if (landlord.hasLocation) ...[
+                      const SectionTitle('Vị trí nhà trọ'),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: 200,
+                              child: HouseMap(
+                                center: LatLng(landlord.latitude!, landlord.longitude!),
+                                marker: LatLng(landlord.latitude!, landlord.longitude!),
+                              ),
+                            ),
+                            ListTile(
+                              leading: const AppSvgIcon(AppIcon.mapPin),
+                              title: const Text('Xem bản đồ lớn'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => MapViewScreen(
+                                  title: landlord.houseName,
+                                  address: landlord.address,
+                                  latitude: landlord.latitude!,
+                                  longitude: landlord.longitude!,
+                                ),
+                              )),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ],
-              ],
+              ),
             ),
     );
   }
 }
 
-/// Dong thong tin nho co icon.
 class InfoTile extends StatelessWidget {
-  final IconData icon;
+  final AppIcon icon;
   final String text;
 
   const InfoTile({super.key, required this.icon, required this.text});
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(dense: true, leading: Icon(icon, size: 20), title: Text(text));
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          AppSvgIcon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
   }
 }

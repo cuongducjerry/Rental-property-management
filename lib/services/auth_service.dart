@@ -2,9 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../core/constants.dart';
+import '../core/validators.dart';
 import '../models/app_user.dart';
 
-/// Loi xac thuc da duoc dich sang tieng Viet de hien thi cho nguoi dung.
 class AuthException implements Exception {
   final String message;
   AuthException(this.message);
@@ -13,20 +13,11 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
-/// Giao dien (interface) dich vu xac thuc.
-///
-/// Tach thanh abstract class de:
-///  - AuthProvider khong phu thuoc truc tiep vao Firebase.
-///  - Widget Test co the dung FakeAuthService ma khong can khoi tao Firebase.
 abstract class AuthService {
-  /// Phat ra uid khi dang nhap, null khi dang xuat.
   Stream<String?> authStateChanges();
-
-  /// Theo doi ho so nguoi dung theo thoi gian thuc.
   Stream<AppUser?> profileStream(String uid);
-
+  bool get isEmailVerified;
   Future<void> signIn({required String email, required String password});
-
   Future<void> register({
     required String name,
     required String email,
@@ -34,15 +25,17 @@ abstract class AuthService {
     required String password,
     required String role,
   });
-
   Future<void> sendPasswordReset(String email);
-
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+  Future<void> sendEmailVerification();
+  Future<bool> reloadAndCheckEmailVerified();
   Future<void> updateProfile(String uid, Map<String, dynamic> data);
-
   Future<void> signOut();
 }
 
-/// Cai dat AuthService bang Firebase Authentication + Cloud Firestore.
 class FirebaseAuthService implements AuthService {
   final FirebaseAuth _auth;
   final FirebaseFirestore _db;
@@ -53,6 +46,12 @@ class FirebaseAuthService implements AuthService {
 
   CollectionReference<Map<String, dynamic>> get _users =>
       _db.collection(Collections.users);
+
+  CollectionReference<Map<String, dynamic>> get _phoneIndex =>
+      _db.collection(Collections.phoneIndex);
+
+  @override
+  bool get isEmailVerified => _auth.currentUser?.emailVerified ?? false;
 
   @override
   Stream<String?> authStateChanges() =>
@@ -70,7 +69,10 @@ class FirebaseAuthService implements AuthService {
   @override
   Future<void> signIn({required String email, required String password}) async {
     try {
-      await _auth.signInWithEmailAndPassword(email: email.trim(), password: password);
+      await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
     } on FirebaseAuthException catch (e) {
       throw AuthException(_message(e.code));
     }
@@ -84,8 +86,15 @@ class FirebaseAuthService implements AuthService {
     required String password,
     required String role,
   }) async {
+    final normalizedPhone = Validators.normalizePhone(phone);
+    final existingPhone = await _phoneIndex.doc(normalizedPhone).get();
+    if (existingPhone.exists) {
+      throw AuthException('Số điện thoại này đã được đăng ký.');
+    }
+
+    UserCredential? cred;
     try {
-      final cred = await _auth.createUserWithEmailAndPassword(
+      cred = await _auth.createUserWithEmailAndPassword(
         email: email.trim(),
         password: password,
       );
@@ -94,21 +103,33 @@ class FirebaseAuthService implements AuthService {
         uid: uid,
         name: name.trim(),
         email: email.trim(),
-        phone: phone.trim(),
+        phone: normalizedPhone,
         role: role,
         houseName: role == UserRole.landlord ? 'Nhà trọ của ${name.trim()}' : '',
         createdAt: DateTime.now(),
       );
-      // Tao ho so nguoi dung trong Firestore ngay sau khi tao tai khoan (timeout 10s).
-      await _users.doc(uid).set(user.toMap()).timeout(
+
+      final batch = _db.batch();
+      batch.set(_users.doc(uid), user.toMap());
+      batch.set(_phoneIndex.doc(normalizedPhone), {'uid': uid});
+      await batch.commit().timeout(
             const Duration(seconds: 10),
             onTimeout: () => throw AuthException(
-              'Chưa bật Firestore Database trên Firebase Console. Vui lòng bật Firestore theo hướng dẫn.',
+              'Chưa bật Firestore Database trên Firebase Console.',
             ),
           );
       await cred.user!.updateDisplayName(name.trim());
     } on FirebaseAuthException catch (e) {
       throw AuthException(_message(e.code));
+    } on FirebaseException catch (e) {
+      await cred?.user?.delete();
+      if (e.code == 'permission-denied') {
+        throw AuthException('Số điện thoại đã tồn tại hoặc không có quyền ghi.');
+      }
+      throw AuthException('Không thể lưu hồ sơ: ${e.message ?? e.code}');
+    } catch (e) {
+      await cred?.user?.delete();
+      rethrow;
     }
   }
 
@@ -122,13 +143,79 @@ class FirebaseAuthService implements AuthService {
   }
 
   @override
-  Future<void> updateProfile(String uid, Map<String, dynamic> data) =>
-      _users.doc(uid).update(data);
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = _auth.currentUser;
+    if (user == null || user.email == null) {
+      throw AuthException('Phiên đăng nhập không hợp lệ.');
+    }
+    try {
+      final cred = EmailAuthProvider.credential(
+        email: user.email!,
+        password: currentPassword,
+      );
+      await user.reauthenticateWithCredential(cred);
+      await user.updatePassword(newPassword);
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_message(e.code));
+    }
+  }
+
+  @override
+  Future<void> sendEmailVerification() async {
+    final user = _auth.currentUser;
+    if (user == null) throw AuthException('Chưa đăng nhập.');
+    try {
+      await user.sendEmailVerification();
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_message(e.code));
+    }
+  }
+
+  @override
+  Future<bool> reloadAndCheckEmailVerified() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    await user.reload();
+    return _auth.currentUser?.emailVerified ?? false;
+  }
+
+  @override
+  Future<void> updateProfile(String uid, Map<String, dynamic> data) async {
+    final newPhoneRaw = data['phone'] as String?;
+    if (newPhoneRaw == null) {
+      await _users.doc(uid).update(data);
+      return;
+    }
+
+    final newPhone = Validators.normalizePhone(newPhoneRaw);
+    final userSnap = await _users.doc(uid).get();
+    final oldPhone = userSnap.data()?['phone'] as String?;
+
+    if (oldPhone == newPhone) {
+      await _users.doc(uid).update({...data, 'phone': newPhone});
+      return;
+    }
+
+    final existing = await _phoneIndex.doc(newPhone).get();
+    if (existing.exists && existing.data()?['uid'] != uid) {
+      throw AuthException('Số điện thoại này đã được tài khoản khác sử dụng.');
+    }
+
+    final batch = _db.batch();
+    batch.update(_users.doc(uid), {...data, 'phone': newPhone});
+    if (oldPhone != null && oldPhone.isNotEmpty) {
+      batch.delete(_phoneIndex.doc(oldPhone));
+    }
+    batch.set(_phoneIndex.doc(newPhone), {'uid': uid});
+    await batch.commit();
+  }
 
   @override
   Future<void> signOut() => _auth.signOut();
 
-  /// Chuyen ma loi Firebase sang thong bao tieng Viet.
   String _message(String code) {
     switch (code) {
       case 'invalid-email':
@@ -142,7 +229,9 @@ class FirebaseAuthService implements AuthService {
       case 'email-already-in-use':
         return 'Email này đã được đăng ký.';
       case 'weak-password':
-        return 'Mật khẩu quá yếu (tối thiểu 6 ký tự).';
+        return 'Mật khẩu quá yếu (tối thiểu 8 ký tự, gồm chữ và số).';
+      case 'requires-recent-login':
+        return 'Vui lòng đăng nhập lại để thực hiện thao tác này.';
       case 'too-many-requests':
         return 'Bạn thử quá nhiều lần, vui lòng đợi một lát.';
       case 'network-request-failed':

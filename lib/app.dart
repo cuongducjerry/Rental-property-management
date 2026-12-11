@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'core/app_theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/contract_provider.dart';
 import 'providers/invoice_provider.dart';
 import 'providers/issue_provider.dart';
 import 'providers/notification_provider.dart';
@@ -14,16 +15,8 @@ import 'screens/tenant/join_room_screen.dart';
 import 'screens/tenant/tenant_shell.dart';
 import 'services/auth_service.dart';
 import 'services/firestore_service.dart';
+import 'widgets/app_svg_icon.dart';
 
-/// Widget goc: khai bao toan bo Provider (State Management) va MaterialApp.
-///
-/// So do phu thuoc:
-///   AuthProvider ──(ProxyProvider)──> RoomProvider
-///                                  ├─> InvoiceProvider
-///                                  ├─> IssueProvider
-///                                  └─> NotificationProvider
-/// Khi nguoi dung dang nhap / dang xuat / doi phong, cac Provider du lieu
-/// tu dong lang nghe lai dung tap du lieu cua nguoi dung do.
 class SmartTroApp extends StatelessWidget {
   final AuthService authService;
   final FirestoreService firestoreService;
@@ -42,7 +35,9 @@ class SmartTroApp extends StatelessWidget {
       providers: [
         Provider<FirestoreService>.value(value: firestoreService),
         ChangeNotifierProvider<SettingsProvider>.value(value: settings),
-        ChangeNotifierProvider<AuthProvider>(create: (_) => AuthProvider(authService)),
+        ChangeNotifierProvider<AuthProvider>(
+          create: (_) => AuthProvider(authService),
+        ),
         ChangeNotifierProxyProvider<AuthProvider, RoomProvider>(
           create: (_) => RoomProvider(firestoreService),
           update: (_, auth, provider) => provider!..bindUser(auth.user),
@@ -53,6 +48,10 @@ class SmartTroApp extends StatelessWidget {
         ),
         ChangeNotifierProxyProvider<AuthProvider, IssueProvider>(
           create: (_) => IssueProvider(firestoreService),
+          update: (_, auth, provider) => provider!..bindUser(auth.user),
+        ),
+        ChangeNotifierProxyProvider<AuthProvider, ContractProvider>(
+          create: (_) => ContractProvider(firestoreService),
           update: (_, auth, provider) => provider!..bindUser(auth.user),
         ),
         ChangeNotifierProxyProvider<AuthProvider, NotificationProvider>(
@@ -74,7 +73,6 @@ class SmartTroApp extends StatelessWidget {
   }
 }
 
-/// Dieu huong theo trang thai dang nhap va vai tro nguoi dung.
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
@@ -87,7 +85,6 @@ class AuthGate extends StatelessWidget {
 
     final user = auth.user;
     if (user == null) {
-      // Da dang nhap nhung ho so Firestore chua tai xong (vd. vua dang ky).
       return _SplashScreen(onSignOut: auth.signOut);
     }
     if (user.isLandlord) return const LandlordShell();
@@ -109,13 +106,36 @@ class _SplashScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.apartment_rounded, size: 80, color: scheme.primary),
-            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [scheme.primary, scheme.secondary],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: scheme.primary.withValues(alpha: 0.3),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: const AppSvgIcon(
+                AppIcon.home,
+                size: 48,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 16),
             Text(
               'SmartTro',
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     color: scheme.primary,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
                   ),
             ),
             const SizedBox(height: 24),
