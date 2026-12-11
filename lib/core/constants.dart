@@ -141,8 +141,8 @@ class ValidationBounds {
   static const maxFloor = 50;
   static const minArea = 5.0;
   static const maxArea = 500.0;
-  static const minRoomPrice = 100000;
-  static const maxRoomPrice = 100000000;
+  static const minRoomPrice = 5000;
+  static const maxRoomPrice = 10000000;
   static const minPeople = 1;
   static const maxPeople = 20;
   static const electricSpikeThreshold = 1000;

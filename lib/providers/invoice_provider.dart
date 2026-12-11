@@ -277,8 +277,11 @@ class InvoiceProvider extends BaseDataProvider {
   Future<String?> tenantReportPaid(Invoice invoice) =>
       guard(() => service.tenantReportPaid(invoice));
 
-  Future<String?> confirmPaid(Invoice invoice) =>
-      guard(() => service.confirmPaid(invoice));
+  Future<String?> confirmPaid(
+    Invoice invoice, {
+    String paymentMethod = 'transfer',
+  }) =>
+      guard(() => service.confirmPaid(invoice, paymentMethod: paymentMethod));
 
   Future<String?> deleteInvoice(Invoice invoice) =>
       guard(() => service.deleteInvoice(invoice));

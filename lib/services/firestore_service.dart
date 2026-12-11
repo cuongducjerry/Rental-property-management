@@ -439,21 +439,27 @@ class FirestoreService {
     await batch.commit();
   }
 
-  Future<void> confirmPaid(Invoice invoice) async {
+  Future<void> confirmPaid(
+    Invoice invoice, {
+    String paymentMethod = 'transfer',
+  }) async {
     final batch = _db.batch();
     batch.update(_invoices.doc(invoice.id), {
       'status': InvoiceStatus.paid,
+      'paymentMethod': paymentMethod,
       'paidAt': Timestamp.now(),
     });
-    final targets = invoice.tenantIds.isNotEmpty ? invoice.tenantIds : [invoice.tenantId];
+    final targets =
+        invoice.tenantIds.isNotEmpty ? invoice.tenantIds : [invoice.tenantId];
+    final methodLabel = paymentMethod == 'cash' ? 'tiền mặt' : 'chuyển khoản';
     for (final uid in targets) {
       if (uid.isEmpty) continue;
       batch.set(
         _notifications.doc(),
         _notificationData(
           userId: uid,
-          title: 'Đã xác nhận thanh toán',
-          body: 'Chủ trọ đã nhận ${Formatters.vnd(invoice.total)} - '
+          title: 'Đã xác nhận thanh toán ($methodLabel)',
+          body: 'Chủ trọ đã xác nhận nhận ${Formatters.vnd(invoice.total)} ($methodLabel) - '
               '${Formatters.monthLabel(invoice.month).toLowerCase()}, phòng ${invoice.roomName}.',
           type: NotificationType.payment,
         ),

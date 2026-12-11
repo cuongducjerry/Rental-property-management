@@ -191,7 +191,7 @@ void main() {
       expect(decoded.effectiveTenants.first.name, 'An');
     });
 
-    test('Invoice luu va doc danh sach tenantIds', () {
+    test('Invoice luu va doc danh sach tenantIds va paymentMethod', () {
       final now = DateTime(2026, 12, 11);
       final inv = Invoice(
         id: 'r1_2026-12',
@@ -211,11 +211,16 @@ void main() {
         waterPrice: 20000,
         serviceFee: 100000,
         total: 2675000,
+        status: InvoiceStatus.paid,
+        paymentMethod: 'cash',
         createdAt: now,
         dueDate: now,
+        paidAt: now,
       );
       final decoded = Invoice.fromMap(inv.id, inv.toMap());
       expect(decoded.tenantIds, ['t1', 't2']);
+      expect(decoded.status, InvoiceStatus.paid);
+      expect(decoded.paymentMethod, 'cash');
     });
   });
 }

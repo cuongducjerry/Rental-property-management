@@ -20,6 +20,7 @@ import '../../widgets/common_widgets.dart';
 import '../../widgets/invoice_breakdown_view.dart';
 import '../../widgets/responsive_layout.dart';
 import '../landlord/invoice_form_screen.dart';
+import '../landlord/landlord_settings_screen.dart';
 
 class InvoiceDetailScreen extends StatefulWidget {
   final String invoiceId;
@@ -247,52 +248,103 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                 ),
               ),
             ),
-            if (!invoice.isPaid && landlord != null && landlord.displayBankInfo.isNotEmpty) ...[
-              const SectionTitle('Chuyển khoản & VietQR'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      if (qrUrl != null) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Image.network(
-                            qrUrl,
-                            height: 240,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 12),
-                              child: Text('Không tải được ảnh QR (kiểm tra kết nối mạng).'),
+            if (!invoice.isPaid) ...[
+              if (landlord != null && landlord.displayBankInfo.isNotEmpty) ...[
+                const SectionTitle('Chuyển khoản & Quét mã VietQR'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        if (qrUrl != null) ...[
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.grey.shade300),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.network(
+                                qrUrl,
+                                height: 260,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 16),
+                                  child: Text('Không tải được ảnh VietQR (kiểm tra mạng).'),
+                                ),
+                              ),
                             ),
                           ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Dùng ứng dụng ngân hàng quét mã QR để chuyển khoản nhanh',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 12, color: Colors.grey),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const AppSvgIcon(AppIcon.bank, size: 24),
+                          title: Text(
+                            landlord.displayBankInfo,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            'Nội dung chuyển khoản: $transferContent',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'Sao chép STK',
+                            icon: const AppSvgIcon(AppIcon.copy, size: 20),
+                            onPressed: () {
+                              final copyVal = landlord.bankAccount.isNotEmpty
+                                  ? landlord.bankAccount
+                                  : landlord.displayBankInfo;
+                              Clipboard.setData(ClipboardData(text: copyVal));
+                              showSnack(context, 'Đã sao chép STK: $copyVal');
+                            },
+                          ),
                         ),
-                        const SizedBox(height: 12),
                       ],
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const AppSvgIcon(AppIcon.bank),
-                        title: Text(
-                          landlord.displayBankInfo,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text('Nội dung: $transferContent'),
-                        trailing: IconButton(
-                          tooltip: 'Sao chép STK',
-                          icon: const AppSvgIcon(AppIcon.copy, size: 20),
-                          onPressed: () {
-                            final copyVal = landlord.bankAccount.isNotEmpty
-                                ? landlord.bankAccount
-                                : landlord.displayBankInfo;
-                            Clipboard.setData(ClipboardData(text: copyVal));
-                            showSnack(context, 'Đã sao chép: $copyVal');
-                          },
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+              ] else if (isLandlord) ...[
+                const SizedBox(height: 12),
+                Card(
+                  color: Colors.amber.shade50,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: Colors.amber.shade300),
+                  ),
+                  child: ListTile(
+                    leading: const Icon(Icons.qr_code_2, color: Colors.amber),
+                    title: const Text(
+                      'Thêm tài khoản ngân hàng để tạo mã VietQR',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Người thuê có thể quét mã QR để chuyển khoản trực tiếp cho bạn.',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    ),
+                    trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => LandlordSettingsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ],
             const SizedBox(height: 20),
             ..._actions(context, invoice, isLandlord),
@@ -304,6 +356,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
   List<Widget> _actions(BuildContext context, Invoice invoice, bool isLandlord) {
     if (invoice.isPaid) {
+      final methodLabel = invoice.paymentMethod == 'cash'
+          ? 'Tiền mặt'
+          : 'Chuyển khoản ngân hàng';
+      final paidTimeLabel = invoice.paidAt != null
+          ? Formatters.date(invoice.paidAt!)
+          : '';
+
       return [
         Container(
           padding: const EdgeInsets.all(16),
@@ -312,14 +371,30 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: const Color(0xFF15803D).withValues(alpha: 0.4)),
           ),
-          child: const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: Column(
             children: [
-              AppSvgIcon(AppIcon.check, color: Color(0xFF15803D)),
-              SizedBox(width: 8),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AppSvgIcon(AppIcon.check, color: Color(0xFF15803D)),
+                  SizedBox(width: 8),
+                  Text(
+                    'Đã thanh toán thành công',
+                    style: TextStyle(
+                      color: Color(0xFF15803D),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
               Text(
-                'Hóa đơn đã thanh toán hoàn tất',
-                style: TextStyle(color: Color(0xFF15803D), fontWeight: FontWeight.w700),
+                'Phương thức: $methodLabel${paidTimeLabel.isNotEmpty ? ' • Ngày $paidTimeLabel' : ''}',
+                style: const TextStyle(
+                  color: Color(0xFF15803D),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -329,16 +404,56 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
     if (isLandlord) {
       return [
-        LoadingButton(
-          label: invoice.status == InvoiceStatus.pending
-              ? 'Xác nhận đã nhận tiền'
-              : 'Đánh dấu đã thu tiền',
-          icon: AppIcon.check,
-          loading: _busy,
-          onPressed: () => _run(
-            () => context.read<InvoiceProvider>().confirmPaid(invoice),
-            'Đã xác nhận thanh toán',
-          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LoadingButton(
+              label: 'Xác nhận đã nhận chuyển khoản',
+              icon: AppIcon.qr,
+              loading: _busy,
+              onPressed: () => _run(
+                () => context.read<InvoiceProvider>().confirmPaid(
+                      invoice,
+                      paymentMethod: 'transfer',
+                    ),
+                'Đã xác nhận nhận chuyển khoản thành công',
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const AppSvgIcon(AppIcon.check, size: 20),
+              label: const Text(
+                'Đã nhận tiền mặt từ người thuê',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final provider = context.read<InvoiceProvider>();
+                      final ok = await confirmDialog(
+                        context,
+                        title: 'Đã nhận tiền mặt?',
+                        message:
+                            'Xác nhận đã thu trực tiếp ${Formatters.vnd(invoice.total)} tiền mặt từ người thuê.',
+                        confirmText: 'Xác nhận tiền mặt',
+                      );
+                      if (!ok || !mounted) return;
+                      await _run(
+                        () => provider.confirmPaid(
+                          invoice,
+                          paymentMethod: 'cash',
+                        ),
+                        'Đã xác nhận nhận tiền mặt thành công',
+                      );
+                    },
+            ),
+          ],
         ),
       ];
     }
@@ -352,10 +467,29 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: const Color(0xFFD97706).withValues(alpha: 0.4)),
           ),
-          child: const Text(
-            'Bạn đã báo chuyển khoản. Đang chờ chủ trọ xác nhận.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Color(0xFFD97706), fontWeight: FontWeight.w700),
+          child: const Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.access_time_rounded, color: Color(0xFFD97706)),
+                  SizedBox(width: 8),
+                  Text(
+                    'Đã báo chuyển khoản - Chờ chủ trọ xác nhận',
+                    style: TextStyle(
+                      color: Color(0xFFD97706),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 4),
+              Text(
+                'Chủ trọ sẽ kiểm tra tài khoản ngân hàng và xác nhận thanh toán cho bạn.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFFD97706), fontSize: 13),
+              ),
+            ],
           ),
         ),
       ];
@@ -371,13 +505,14 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           final ok = await confirmDialog(
             context,
             title: 'Báo đã thanh toán?',
-            message: 'Xác nhận bạn đã chuyển ${Formatters.vnd(invoice.total)} cho chủ trọ.',
-            confirmText: 'Đã chuyển',
+            message:
+                'Xác nhận bạn đã chuyển khoản ${Formatters.vnd(invoice.total)} cho chủ trọ.',
+            confirmText: 'Đã chuyển khoản',
           );
           if (!ok || !mounted) return;
           await _run(
             () => provider.tenantReportPaid(invoice),
-            'Đã gửi thông báo thanh toán cho chủ trọ',
+            'Đã gửi thông báo chuyển khoản cho chủ trọ',
           );
         },
       ),

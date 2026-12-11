@@ -26,6 +26,7 @@ class Invoice {
   final int total;
 
   final String status;
+  final String paymentMethod;
   final DateTime createdAt;
   final DateTime dueDate;
   final DateTime? paidAt;
@@ -51,6 +52,7 @@ class Invoice {
     this.otherFeeNote = '',
     required this.total,
     this.status = InvoiceStatus.unpaid,
+    this.paymentMethod = '',
     required this.createdAt,
     required this.dueDate,
     this.paidAt,
@@ -98,6 +100,7 @@ class Invoice {
       otherFeeNote: map['otherFeeNote'] as String? ?? '',
       total: readInt(map['total']),
       status: map['status'] as String? ?? InvoiceStatus.unpaid,
+      paymentMethod: map['paymentMethod'] as String? ?? '',
       createdAt: readDate(map['createdAt']),
       dueDate: readDate(map['dueDate']),
       paidAt: readDateOrNull(map['paidAt']),
@@ -128,6 +131,7 @@ class Invoice {
       'otherFeeNote': otherFeeNote,
       'total': total,
       'status': status,
+      'paymentMethod': paymentMethod,
       'createdAt': Timestamp.fromDate(createdAt),
       'dueDate': Timestamp.fromDate(dueDate),
       'paidAt': paidAt == null ? null : Timestamp.fromDate(paidAt!),
