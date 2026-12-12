@@ -58,6 +58,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       roomName: invoice.roomName,
       month: invoice.month,
       requireSepayPrefix: useSepayPrefix,
+      createdAt: invoice.createdAt,
     );
   }
 
@@ -70,7 +71,8 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
   Future<void> _checkSepayOnce({bool manual = false}) async {
     if (!mounted) return;
-    final invoice = context.read<InvoiceProvider>().invoiceById(widget.invoiceId);
+    final invoiceProvider = context.read<InvoiceProvider>();
+    final invoice = invoiceProvider.invoiceById(widget.invoiceId);
     final user = context.read<AuthProvider>().user;
     final landlord = context.read<RoomProvider>().landlord ??
         (user?.isLandlord == true ? user : null);
@@ -96,20 +98,32 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
     try {
       final transferContent = _transferContentFor(invoice, landlord);
+      final usedTxIds = invoiceProvider.invoices
+          .where((i) => i.id != invoice.id && i.sepayTransactionId.isNotEmpty)
+          .map((i) => i.sepayTransactionId)
+          .toSet();
       final result = await SepayService.checkPayment(
         sepayToken: landlord.sepayToken,
         accountNumber: landlord.bankAccount,
         expectedAmount: invoice.total,
         transferContent: transferContent,
+        createdAfter: invoice.createdAt,
+        excludedTransactionIds: usedTxIds,
       );
       if (!mounted) return;
 
       if (result.paid) {
         _sepayTimer?.cancel();
-        final provider = context.read<InvoiceProvider>();
         final error = user.isLandlord
-            ? await provider.confirmPaid(invoice, paymentMethod: 'transfer')
-            : await provider.tenantReportPaid(invoice);
+            ? await invoiceProvider.confirmPaid(
+                invoice,
+                paymentMethod: 'transfer',
+                sepayTransactionId: result.transactionId,
+              )
+            : await invoiceProvider.tenantReportPaid(
+                invoice,
+                sepayTransactionId: result.transactionId,
+              );
         if (!mounted) return;
         if (error != null) {
           setState(() => _sepayError = error);

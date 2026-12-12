@@ -27,6 +27,7 @@ class Invoice {
 
   final String status;
   final String paymentMethod;
+  final String sepayTransactionId;
   final DateTime createdAt;
   final DateTime dueDate;
   final DateTime? paidAt;
@@ -53,6 +54,7 @@ class Invoice {
     required this.total,
     this.status = InvoiceStatus.unpaid,
     this.paymentMethod = '',
+    this.sepayTransactionId = '',
     required this.createdAt,
     required this.dueDate,
     this.paidAt,
@@ -101,6 +103,7 @@ class Invoice {
       total: readInt(map['total']),
       status: map['status'] as String? ?? InvoiceStatus.unpaid,
       paymentMethod: map['paymentMethod'] as String? ?? '',
+      sepayTransactionId: map['sepayTransactionId'] as String? ?? '',
       createdAt: readDate(map['createdAt']),
       dueDate: readDate(map['dueDate']),
       paidAt: readDateOrNull(map['paidAt']),
@@ -132,6 +135,7 @@ class Invoice {
       'total': total,
       'status': status,
       'paymentMethod': paymentMethod,
+      if (sepayTransactionId.isNotEmpty) 'sepayTransactionId': sepayTransactionId,
       'createdAt': Timestamp.fromDate(createdAt),
       'dueDate': Timestamp.fromDate(dueDate),
       'paidAt': paidAt == null ? null : Timestamp.fromDate(paidAt!),

@@ -6,11 +6,13 @@ import 'vietqr_service.dart';
 class SepayCheckResult {
   final bool paid;
   final int? statusCode;
+  final String? transactionId;
   final String? errorMessage;
 
   const SepayCheckResult({
     required this.paid,
     this.statusCode,
+    this.transactionId,
     this.errorMessage,
   });
 }
@@ -19,6 +21,8 @@ class SepayService {
   SepayService._();
 
   static const _requestTimeout = Duration(seconds: 10);
+  static const _vietnamOffset = Duration(hours: 7);
+  static const _clockSkewTolerance = Duration(minutes: 2);
 
   /// Parse SePay monetary values which API v1 returns as decimal strings (e.g. "105000.00").
   static double parseAmount(dynamic raw) {
@@ -28,6 +32,41 @@ class SepayService {
       return double.tryParse(cleaned) ?? 0.0;
     }
     return 0.0;
+  }
+
+  /// Parse SePay `transaction_date` ("YYYY-MM-DD HH:MM:SS" in Vietnam UTC+7) into UTC.
+  static DateTime? parseVietnamDateUtc(dynamic raw) {
+    if (raw is! String) return null;
+    final text = raw.trim();
+    if (text.isEmpty) return null;
+
+    final match = RegExp(
+      r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$',
+    ).firstMatch(text);
+    if (match != null) {
+      final localVn = DateTime.utc(
+        int.parse(match.group(1)!),
+        int.parse(match.group(2)!),
+        int.parse(match.group(3)!),
+        int.parse(match.group(4)!),
+        int.parse(match.group(5)!),
+        int.parse(match.group(6)!),
+      );
+      return localVn.subtract(_vietnamOffset);
+    }
+
+    final parsed = DateTime.tryParse(text);
+    if (parsed == null) return null;
+    return parsed.isUtc ? parsed : parsed.toUtc();
+  }
+
+  /// Format UTC [DateTime] as `YYYY-MM-DD` in Vietnam time (UTC+7) for SePay filters.
+  static String formatVietnamDateParam(DateTime dt) {
+    final vn = dt.toUtc().add(_vietnamOffset);
+    final y = vn.year.toString().padLeft(4, '0');
+    final m = vn.month.toString().padLeft(2, '0');
+    final d = vn.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
   }
 
   /// Normalize transfer content to lowercase alphanumeric for bank-agnostic matching.
@@ -41,8 +80,25 @@ class SepayService {
     Map<String, dynamic> tx, {
     required int expectedAmount,
     required String transferContent,
+    DateTime? createdAfter,
+    Set<String> excludedTransactionIds = const {},
   }) {
     if (expectedAmount <= 0) return false;
+
+    final txId = '${tx['id'] ?? ''}'.trim();
+    if (txId.isNotEmpty && excludedTransactionIds.contains(txId)) {
+      return false;
+    }
+
+    if (createdAfter != null) {
+      final txUtc = parseVietnamDateUtc(tx['transaction_date']);
+      if (txUtc != null) {
+        final earliestAllowed = createdAfter.toUtc().subtract(_clockSkewTolerance);
+        if (txUtc.isBefore(earliestAllowed)) {
+          return false;
+        }
+      }
+    }
 
     final amountIn = parseAmount(tx['amount_in']);
     if (amountIn < expectedAmount) return false;
@@ -73,6 +129,8 @@ class SepayService {
     required String accountNumber,
     required int expectedAmount,
     required String transferContent,
+    DateTime? createdAfter,
+    Set<String> excludedTransactionIds = const {},
     http.Client? client,
   }) async {
     final token = sepayToken.trim();
@@ -87,13 +145,18 @@ class SepayService {
     final ownsClient = client == null;
     final httpClient = client ?? http.Client();
     try {
+      final queryParams = <String, String>{
+        'account_number': acc,
+        'limit': '20',
+        if (createdAfter != null)
+          'transaction_date_min': formatVietnamDateParam(
+            createdAfter.subtract(const Duration(days: 1)),
+          ),
+      };
       final uri = Uri.https(
         'my.sepay.vn',
         '/userapi/transactions/list',
-        {
-          'account_number': acc,
-          'limit': '20',
-        },
+        queryParams,
       );
       final response = await httpClient.get(
         uri,
@@ -139,8 +202,15 @@ class SepayService {
           tx,
           expectedAmount: expectedAmount,
           transferContent: transferContent,
+          createdAfter: createdAfter,
+          excludedTransactionIds: excludedTransactionIds,
         )) {
-          return const SepayCheckResult(paid: true, statusCode: 200);
+          final txId = '${tx['id'] ?? ''}'.trim();
+          return SepayCheckResult(
+            paid: true,
+            statusCode: 200,
+            transactionId: txId.isEmpty ? null : txId,
+          );
         }
       }
       return const SepayCheckResult(paid: false, statusCode: 200);
@@ -160,6 +230,8 @@ class SepayService {
     required String accountNumber,
     required int expectedAmount,
     required String transferContent,
+    DateTime? createdAfter,
+    Set<String> excludedTransactionIds = const {},
     http.Client? client,
   }) async {
     final result = await checkPayment(
@@ -167,6 +239,8 @@ class SepayService {
       accountNumber: accountNumber,
       expectedAmount: expectedAmount,
       transferContent: transferContent,
+      createdAfter: createdAfter,
+      excludedTransactionIds: excludedTransactionIds,
       client: client,
     );
     return result.paid;

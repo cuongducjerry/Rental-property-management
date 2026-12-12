@@ -420,13 +420,18 @@ class FirestoreService {
     await batch.commit();
   }
 
-  Future<void> tenantReportPaid(Invoice invoice) async {
+  Future<void> tenantReportPaid(
+    Invoice invoice, {
+    String? sepayTransactionId,
+  }) async {
     if (invoice.isPaid) return;
     final batch = _db.batch();
     batch.update(_invoices.doc(invoice.id), {
       'status': InvoiceStatus.paid,
       'paymentMethod': 'transfer',
       'paidAt': Timestamp.now(),
+      if (sepayTransactionId != null && sepayTransactionId.isNotEmpty)
+        'sepayTransactionId': sepayTransactionId,
     });
     batch.set(
       _notifications.doc(),
@@ -444,12 +449,15 @@ class FirestoreService {
   Future<void> confirmPaid(
     Invoice invoice, {
     String paymentMethod = 'transfer',
+    String? sepayTransactionId,
   }) async {
     final batch = _db.batch();
     batch.update(_invoices.doc(invoice.id), {
       'status': InvoiceStatus.paid,
       'paymentMethod': paymentMethod,
       'paidAt': Timestamp.now(),
+      if (sepayTransactionId != null && sepayTransactionId.isNotEmpty)
+        'sepayTransactionId': sepayTransactionId,
     });
     final targets =
         invoice.tenantIds.isNotEmpty ? invoice.tenantIds : [invoice.tenantId];

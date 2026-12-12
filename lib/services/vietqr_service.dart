@@ -25,13 +25,22 @@ class VietQrService {
     ).toString();
   }
 
+  /// Short deterministic 4-char alphanumeric code per invoice creation timestamp.
+  static String invoiceTag(DateTime createdAt) {
+    const modulus = 36 * 36 * 36 * 36;
+    final val = createdAt.toUtc().millisecondsSinceEpoch.abs() % modulus;
+    return val.toRadixString(36).padLeft(4, '0').toUpperCase();
+  }
+
   static String buildTransferContent({
     required String roomName,
     required String month,
     bool requireSepayPrefix = false,
+    DateTime? createdAt,
   }) {
     final cleanMonth = month.trim().replaceAll('-', '');
-    final base = sanitizeTransferContent('${roomName.trim()} $cleanMonth');
+    final tagPart = createdAt != null ? ' ${invoiceTag(createdAt)}' : '';
+    final base = sanitizeTransferContent('${roomName.trim()} $cleanMonth$tagPart');
     if (requireSepayPrefix && !base.toUpperCase().startsWith('SEVQR')) {
       return base.isEmpty ? 'SEVQR' : 'SEVQR $base';
     }
