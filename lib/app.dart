@@ -9,6 +9,7 @@ import 'providers/issue_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/room_provider.dart';
 import 'providers/settings_provider.dart';
+import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/landlord/landlord_shell.dart';
 import 'screens/tenant/join_room_screen.dart';
@@ -87,6 +88,7 @@ class AuthGate extends StatelessWidget {
     if (user == null) {
       return _SplashScreen(onSignOut: auth.signOut);
     }
+    if (user.isAdmin) return const AdminDashboardScreen();
     if (user.isLandlord) return const LandlordShell();
     if (!user.hasRoom) return const JoinRoomScreen();
     return const TenantShell();

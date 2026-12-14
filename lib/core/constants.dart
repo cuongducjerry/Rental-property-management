@@ -21,9 +21,18 @@ class UserRole {
 
   static const landlord = 'landlord';
   static const tenant = 'tenant';
+  static const admin = 'admin';
 
-  static String label(String role) =>
-      role == landlord ? 'Chủ trọ' : 'Người thuê';
+  static String label(String role) {
+    switch (role) {
+      case landlord:
+        return 'Chủ trọ';
+      case admin:
+        return 'Quản trị viên';
+      default:
+        return 'Người thuê';
+    }
+  }
 }
 
 class RoomStatus {

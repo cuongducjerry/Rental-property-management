@@ -50,6 +50,7 @@ class AppUser {
 
   bool get isLandlord => role == UserRole.landlord;
   bool get isTenant => role == UserRole.tenant;
+  bool get isAdmin => role == UserRole.admin;
   bool get hasRoom => roomId != null && roomId!.isNotEmpty;
   bool get hasLocation => latitude != null && longitude != null;
   bool get hasVietQr => bankBin.isNotEmpty && bankAccount.isNotEmpty;

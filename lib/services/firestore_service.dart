@@ -738,4 +738,42 @@ class FirestoreService {
     );
     await batch.commit();
   }
+
+  // --- ADMIN METHODS ---
+  Stream<List<AppUser>> adminAllUsers() => _users
+      .snapshots()
+      .map((q) => q.docs.map((d) => AppUser.fromMap(d.id, d.data())).toList());
+
+  Stream<List<Invoice>> adminAllInvoices() => _invoices
+      .snapshots()
+      .map(_mapInvoices);
+
+  Stream<List<IssueReport>> adminAllIssues() => _issues
+      .snapshots()
+      .map(_mapIssues);
+
+  Future<void> adminDeleteUser(String uid) async {
+    await _users.doc(uid).delete();
+  }
+
+  Future<void> adminBroadcastNotification({
+    required String title,
+    required String body,
+  }) async {
+    final usersSnap = await _users.get();
+    final batch = _db.batch();
+    for (final doc in usersSnap.docs) {
+      final uid = doc.id;
+      batch.set(
+        _notifications.doc(),
+        _notificationData(
+          userId: uid,
+          title: title.trim(),
+          body: body.trim(),
+          type: NotificationType.invoice,
+        ),
+      );
+    }
+    await batch.commit();
+  }
 }
