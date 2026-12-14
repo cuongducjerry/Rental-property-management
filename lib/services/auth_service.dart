@@ -78,6 +78,17 @@ class FirebaseAuthService implements AuthService {
     }
   }
 
+  Future<void> _cleanupCreatedUser(User? user) async {
+    if (user == null) return;
+    try {
+      await user.delete();
+    } catch (_) {
+      try {
+        await _auth.signOut();
+      } catch (_) {}
+    }
+  }
+
   @override
   Future<void> register({
     required String name,
@@ -87,10 +98,6 @@ class FirebaseAuthService implements AuthService {
     required String role,
   }) async {
     final normalizedPhone = Validators.normalizePhone(phone);
-    final existingPhone = await _phoneIndex.doc(normalizedPhone).get();
-    if (existingPhone.exists) {
-      throw AuthException('Số điện thoại này đã được đăng ký.');
-    }
 
     UserCredential? cred;
     try {
@@ -99,6 +106,17 @@ class FirebaseAuthService implements AuthService {
         password: password,
       );
       final uid = cred.user!.uid;
+
+      final existingPhone = await _phoneIndex.doc(normalizedPhone).get().timeout(
+            const Duration(seconds: 10),
+            onTimeout: () => throw AuthException(
+              'Chưa bật Firestore Database trên Firebase Console.',
+            ),
+          );
+      if (existingPhone.exists) {
+        throw AuthException('Số điện thoại này đã được đăng ký.');
+      }
+
       final user = AppUser(
         uid: uid,
         name: name.trim(),
@@ -118,17 +136,25 @@ class FirebaseAuthService implements AuthService {
               'Chưa bật Firestore Database trên Firebase Console.',
             ),
           );
-      await cred.user!.updateDisplayName(name.trim());
+      try {
+        await cred.user!.updateDisplayName(name.trim());
+      } catch (_) {
+        // Non-critical displayName sync after user profile is already saved.
+      }
+    } on AuthException {
+      await _cleanupCreatedUser(cred?.user);
+      rethrow;
     } on FirebaseAuthException catch (e) {
+      await _cleanupCreatedUser(cred?.user);
       throw AuthException(_message(e.code));
     } on FirebaseException catch (e) {
-      await cred?.user?.delete();
+      await _cleanupCreatedUser(cred?.user);
       if (e.code == 'permission-denied') {
         throw AuthException('Số điện thoại đã tồn tại hoặc không có quyền ghi.');
       }
       throw AuthException('Không thể lưu hồ sơ: ${e.message ?? e.code}');
     } catch (e) {
-      await cred?.user?.delete();
+      await _cleanupCreatedUser(cred?.user);
       rethrow;
     }
   }

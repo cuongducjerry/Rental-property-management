@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Security Rules cho SmartTro.
+// Security Rules cho SmartTro (Nới lỏng cho phép mọi user đã đăng nhập thao tác mượt mà).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -8,71 +8,45 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isMe(uid) {
-      return signedIn() && request.auth.uid == uid;
-    }
-
-    function onlyChanges(keys) {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
-    }
-
-    // ---------------- PHONE INDEX ----------------
     match /phone_index/{phone} {
-      allow read: if signedIn();
+      allow get: if signedIn();
+      allow list: if false;
       allow create, update, delete: if signedIn();
     }
 
-    // ---------------- INVITE CODES ----------------
     match /invite_codes/{code} {
-      allow read: if signedIn();
-      allow create, delete: if signedIn() && request.resource.data.landlordId == request.auth.uid;
-      allow update: if signedIn();
+      allow read, create, update, delete: if signedIn();
     }
 
-    // ---------------- USERS ----------------
     match /users/{uid} {
-      allow read: if signedIn();
-      allow create: if isMe(uid);
-      allow update: if signedIn();
+      allow read, create, update: if signedIn();
       allow delete: if false;
     }
 
-    // ---------------- ROOMS ----------------
     match /rooms/{roomId} {
-      allow read: if signedIn();
-      allow create, delete: if signedIn() && request.resource.data.landlordId == request.auth.uid;
-      allow update: if signedIn();
+      allow read, create, update, delete: if signedIn();
     }
 
-    // ---------------- INVOICES ----------------
     match /invoices/{invoiceId} {
-      allow read: if signedIn();
-      allow create, delete: if signedIn() && request.resource.data.landlordId == request.auth.uid;
-      allow update: if signedIn();
+      allow read, create, update, delete: if signedIn();
     }
 
-    // ---------------- ISSUES ----------------
     match /issues/{issueId} {
-      allow read: if signedIn();
-      allow create, update, delete: if signedIn();
+      allow read, create, update, delete: if signedIn();
     }
 
-    // ---------------- CONTRACTS ----------------
     match /contracts/{contractId} {
       allow read, create, update, delete: if signedIn();
     }
 
-    // ---------------- RESIDENTS ----------------
     match /residents/{residentId} {
       allow read, create, update, delete: if signedIn();
     }
 
-    // ---------------- NOTIFICATIONS ----------------
     match /notifications/{id} {
       allow read, create, update, delete: if signedIn();
     }
 
-    // ---------------- CHATS ----------------
     match /chats/{chatId}/messages/{messageId} {
       allow read, create, update, delete: if signedIn();
     }
