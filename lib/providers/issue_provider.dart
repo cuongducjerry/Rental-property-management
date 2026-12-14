@@ -54,6 +54,25 @@ class IssueProvider extends BaseDataProvider {
         ));
   }
 
+  Future<String?> createLandlordIssue({
+    Room? room,
+    required String title,
+    required String description,
+    required String priority,
+  }) {
+    final user = currentUser;
+    if (user == null || !user.isLandlord) {
+      return Future.value('Chỉ chủ trọ mới thực hiện được thao tác này');
+    }
+    return guard(() => service.createLandlordIssue(
+          landlord: user,
+          room: room,
+          title: title,
+          description: description,
+          priority: priority,
+        ));
+  }
+
   Future<String?> updateStatus(IssueReport issue, String status, String note) =>
       guard(() => service.updateIssueStatus(issue, status, note));
 }

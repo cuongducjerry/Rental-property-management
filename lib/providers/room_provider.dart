@@ -86,6 +86,11 @@ class RoomProvider extends BaseDataProvider {
     required int maxPeople,
     required int electricIndex,
     required int waterIndex,
+    int? electricPrice,
+    int? waterPrice,
+    String? waterBillingType,
+    int? serviceFee,
+    String? serviceFeeType,
     String note = '',
   }) {
     final user = currentUser;
@@ -102,6 +107,11 @@ class RoomProvider extends BaseDataProvider {
           maxPeople: maxPeople,
           electricIndex: electricIndex,
           waterIndex: waterIndex,
+          electricPrice: electricPrice,
+          waterPrice: waterPrice,
+          waterBillingType: waterBillingType,
+          serviceFee: serviceFee,
+          serviceFeeType: serviceFeeType,
           note: note,
         ));
   }

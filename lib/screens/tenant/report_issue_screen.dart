@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/validators.dart';
+import '../../models/room.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/issue_provider.dart';
 import '../../providers/room_provider.dart';
 import '../../widgets/app_svg_icon.dart';
@@ -21,6 +23,7 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   String _priority = IssuePriority.medium;
+  String? _selectedRoomId;
   bool _saving = false;
 
   @override
@@ -33,23 +36,50 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
-    final room = context.read<RoomProvider>().myRoom;
-    if (room == null) {
-      showSnack(context, 'Chưa tải được thông tin phòng', error: true);
-      return;
-    }
+    final user = context.read<AuthProvider>().user;
+    final isLandlord = user?.isLandlord ?? false;
+    final roomProv = context.read<RoomProvider>();
 
     setState(() => _saving = true);
-    final error = await context.read<IssueProvider>().createIssue(
-          room: room,
-          title: _titleCtrl.text,
-          description: _descCtrl.text,
-          priority: _priority,
-        );
+    String? error;
+    if (isLandlord) {
+      Room? selectedRoom;
+      if (_selectedRoomId != null) {
+        for (final r in roomProv.rooms) {
+          if (r.id == _selectedRoomId) {
+            selectedRoom = r;
+            break;
+          }
+        }
+      }
+      error = await context.read<IssueProvider>().createLandlordIssue(
+            room: selectedRoom,
+            title: _titleCtrl.text,
+            description: _descCtrl.text,
+            priority: _priority,
+          );
+    } else {
+      final room = roomProv.myRoom;
+      if (room == null) {
+        setState(() => _saving = false);
+        showSnack(context, 'Chưa tải được thông tin phòng', error: true);
+        return;
+      }
+      error = await context.read<IssueProvider>().createIssue(
+            room: room,
+            title: _titleCtrl.text,
+            description: _descCtrl.text,
+            priority: _priority,
+          );
+    }
+
     if (!mounted) return;
     setState(() => _saving = false);
     if (error == null) {
-      showSnack(context, 'Đã gửi báo cáo sự cố cho chủ trọ');
+      showSnack(
+        context,
+        isLandlord ? 'Đã ghi nhận sự cố mới' : 'Đã gửi báo cáo sự cố cho chủ trọ',
+      );
       Navigator.pop(context);
     } else {
       showSnack(context, error, error: true);
@@ -58,8 +88,10 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isLandlord = context.watch<AuthProvider>().user?.isLandlord ?? false;
+    final rooms = context.watch<RoomProvider>().rooms;
     return Scaffold(
-      appBar: AppBar(title: const Text('Báo sự cố phòng')),
+      appBar: AppBar(title: Text(isLandlord ? 'Thêm sự cố / sửa chữa' : 'Báo sự cố phòng')),
       body: SafeArea(
         child: ResponsiveCenter(
           maxWidth: 720,
@@ -68,6 +100,29 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (isLandlord) ...[
+                  DropdownButtonFormField<String?>(
+                    initialValue: _selectedRoomId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Phạm vi / Phòng',
+                      prefixIcon: Icon(Icons.meeting_room_outlined),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('Khu vực chung (toàn khu trọ)'),
+                      ),
+                      for (final r in rooms)
+                        DropdownMenuItem<String?>(
+                          value: r.id,
+                          child: Text('Phòng ${r.name} (Tầng ${r.floor})'),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _selectedRoomId = v),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextFormField(
                   controller: _titleCtrl,
                   decoration: const InputDecoration(

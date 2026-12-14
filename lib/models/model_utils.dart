@@ -30,3 +30,12 @@ double readDouble(dynamic value, [double fallback = 0]) {
 
 /// Doc so thuc co the null (toa do ban do).
 double? readDoubleOrNull(dynamic value) => value is num ? value.toDouble() : null;
+
+/// Doc so nguyen co the null.
+int? readIntOrNull(dynamic value) {
+  if (value == null) return null;
+  if (value is int) return value;
+  if (value is num) return value.round();
+  if (value is String) return int.tryParse(value);
+  return null;
+}

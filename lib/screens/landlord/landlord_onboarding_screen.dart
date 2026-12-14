@@ -485,15 +485,22 @@ class _LandlordOnboardingScreenState extends State<LandlordOnboardingScreen> {
                 flex: 2,
                 child: DropdownButtonFormField<RoomNamingStyle>(
                   initialValue: _namingStyle,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Kiểu đánh số'),
                   items: const [
                     DropdownMenuItem(
                       value: RoomNamingStyle.floorBased,
-                      child: Text('Theo tầng (P101, P201)'),
+                      child: Text(
+                        'Theo tầng (P101, P201)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     DropdownMenuItem(
                       value: RoomNamingStyle.sequential,
-                      child: Text('Nối tiếp (P01, P02)'),
+                      child: Text(
+                        'Nối tiếp (P01, P02)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                   onChanged: (v) {
@@ -617,11 +624,17 @@ class _LandlordOnboardingScreenState extends State<LandlordOnboardingScreen> {
               labelText: 'Đơn giá điện (đ/kWh) *',
               prefixIcon: Icon(Icons.bolt_outlined),
             ),
-            validator: (v) => Validators.nonNegativeInt(v, field: 'Đơn giá điện'),
+            validator: (v) => Validators.intRange(
+              v,
+              min: 0,
+              max: 100000,
+              field: 'Đơn giá điện',
+            ),
           ),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
             initialValue: _waterBillingType,
+            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Cách tính tiền nước',
               prefixIcon: Icon(Icons.water_drop_outlined),
@@ -647,11 +660,17 @@ class _LandlordOnboardingScreenState extends State<LandlordOnboardingScreen> {
                   'Đơn giá nước (đ${WaterBillingType.unitSuffix(_waterBillingType)}) *',
               prefixIcon: const Icon(Icons.payments_outlined),
             ),
-            validator: (v) => Validators.nonNegativeInt(v, field: 'Đơn giá nước'),
+            validator: (v) => Validators.intRange(
+              v,
+              min: 0,
+              max: 10000000,
+              field: 'Đơn giá nước',
+            ),
           ),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
             initialValue: _serviceFeeType,
+            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Cách tính phí dịch vụ (rác, wifi, vệ sinh...)',
               prefixIcon: Icon(Icons.miscellaneous_services_outlined),
@@ -677,7 +696,12 @@ class _LandlordOnboardingScreenState extends State<LandlordOnboardingScreen> {
                   'Phí dịch vụ (đ${ServiceBillingType.unitSuffix(_serviceFeeType)}) *',
               prefixIcon: const Icon(Icons.receipt_long_outlined),
             ),
-            validator: (v) => Validators.nonNegativeInt(v, field: 'Phí dịch vụ'),
+            validator: (v) => Validators.intRange(
+              v,
+              min: 0,
+              max: 50000000,
+              field: 'Phí dịch vụ',
+            ),
           ),
         ],
       ),

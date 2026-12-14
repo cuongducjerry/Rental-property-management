@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_tro/core/constants.dart';
 import 'package:smart_tro/core/validators.dart';
+import 'package:smart_tro/models/app_user.dart';
 import 'package:smart_tro/models/cashflow_entry.dart';
 import 'package:smart_tro/models/invoice.dart';
+import 'package:smart_tro/models/room.dart';
 import 'package:smart_tro/services/cashflow_calculator.dart';
 import 'package:smart_tro/services/invoice_calculator.dart';
 import 'package:smart_tro/services/room_generator.dart';
@@ -190,6 +192,132 @@ void main() {
       expect(Validators.houseName('Nhà trọ Hòa Bình'), isNull);
       expect(Validators.roomPrefix('P'), isNull);
       expect(Validators.roomPrefix('P@#'), isNotNull);
+    });
+  });
+
+  group('Room effective pricing & single-floor generator', () {
+    test('inherits landlord defaults when room overrides are null, and uses overrides when set', () {
+      final now = DateTime(2026, 12, 10);
+      final landlord = AppUser(
+        uid: 'l1',
+        name: 'Chủ trọ',
+        email: 'a@b.com',
+        phone: '0901234567',
+        role: UserRole.landlord,
+        electricPrice: 3800,
+        waterPrice: 22000,
+        waterBillingType: WaterBillingType.meter,
+        serviceFee: 120000,
+        serviceFeeType: ServiceBillingType.perRoom,
+        createdAt: now,
+      );
+
+      final inheritedRoom = Room(
+        id: 'r1',
+        landlordId: 'l1',
+        name: 'P101',
+        price: 2500000,
+        inviteCode: 'ABC123',
+        createdAt: now,
+      );
+      expect(inheritedRoom.hasCustomPricing, isFalse);
+      expect(inheritedRoom.effectiveElectricPrice(landlord), 3800);
+      expect(inheritedRoom.effectiveWaterPrice(landlord), 22000);
+      expect(inheritedRoom.effectiveWaterBillingType(landlord), WaterBillingType.meter);
+      expect(inheritedRoom.effectiveServiceFee(landlord), 120000);
+      expect(inheritedRoom.effectiveServiceFeeType(landlord), ServiceBillingType.perRoom);
+
+      final customRoom = Room(
+        id: 'r2',
+        landlordId: 'l1',
+        name: 'P102',
+        price: 3500000,
+        inviteCode: 'XYZ789',
+        electricPrice: 4000,
+        waterPrice: 100000,
+        waterBillingType: WaterBillingType.fixedPerPerson,
+        serviceFee: 70000,
+        serviceFeeType: ServiceBillingType.perPerson,
+        createdAt: now,
+      );
+      expect(customRoom.hasCustomPricing, isTrue);
+      expect(customRoom.effectiveElectricPrice(landlord), 4000);
+      expect(customRoom.effectiveWaterPrice(landlord), 100000);
+      expect(customRoom.effectiveWaterBillingType(landlord), WaterBillingType.fixedPerPerson);
+      expect(customRoom.effectiveServiceFee(landlord), 70000);
+      expect(customRoom.effectiveServiceFeeType(landlord), ServiceBillingType.perPerson);
+    });
+
+    test('RoomGenerator.generateForFloor respects floor and startIndex', () {
+      final rooms = RoomGenerator.generateForFloor(
+        floor: 3,
+        count: 3,
+        prefix: 'P',
+        startIndex: 4,
+      );
+      expect(rooms.map((r) => '${r.floor}:${r.name}').toList(), [
+        '3:P304',
+        '3:P305',
+        '3:P306',
+      ]);
+    });
+
+    test('Invoice money components always sum exactly to Invoice.total across all billing modes', () {
+      final now = DateTime(2026, 12, 14);
+      for (final wMode in WaterBillingType.all) {
+        for (final sMode in ServiceBillingType.all) {
+          const occupants = 3;
+          final breakdown = InvoiceCalculator.calculate(
+            roomPrice: 2500000,
+            electricOld: 100,
+            electricNew: 140,
+            electricPrice: 3500,
+            waterOld: 10,
+            waterNew: 15,
+            waterPrice: wMode == WaterBillingType.meter ? 20000 : 50000,
+            waterBillingType: wMode,
+            serviceFee: 60000,
+            serviceFeeType: sMode,
+            occupantCount: occupants,
+            otherFee: 25000,
+          );
+
+          final inv = Invoice.fromMap(
+            'r1_2026-12',
+            Invoice(
+              id: 'r1_2026-12',
+              landlordId: 'l1',
+              tenantId: 't1',
+              tenantName: 'A',
+              roomId: 'r1',
+              roomName: 'P101',
+              month: '2026-12',
+              roomPrice: 2500000,
+              electricOld: 100,
+              electricNew: 140,
+              electricPrice: 3500,
+              waterOld: 10,
+              waterNew: 15,
+              waterPrice: wMode == WaterBillingType.meter ? 20000 : 50000,
+              waterBillingType: wMode,
+              serviceFee: 60000,
+              serviceFeeType: sMode,
+              occupantCount: occupants,
+              otherFee: 25000,
+              total: breakdown.total,
+              createdAt: now,
+              dueDate: now,
+            ).toMap(),
+          );
+
+          final recomputedSum = inv.roomPrice +
+              inv.electricCost +
+              inv.waterCost +
+              inv.effectiveServiceFee +
+              inv.otherFee;
+          expect(recomputedSum, inv.total);
+        }
+      }
     });
   });
 }

@@ -221,11 +221,17 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
                       child: AppSvgIcon(AppIcon.bolt, size: 20),
                     ),
                   ),
-                  validator: (v) => Validators.nonNegativeInt(v, field: 'Giá điện'),
+                  validator: (v) => Validators.intRange(
+                    v,
+                    min: 0,
+                    max: 100000,
+                    field: 'Giá điện',
+                  ),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _waterBillingType,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Cách tính tiền nước'),
                   items: WaterBillingType.all
                       .map((t) => DropdownMenuItem(
@@ -249,11 +255,17 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
                       child: AppSvgIcon(AppIcon.water, size: 20),
                     ),
                   ),
-                  validator: (v) => Validators.nonNegativeInt(v, field: 'Giá nước'),
+                  validator: (v) => Validators.intRange(
+                    v,
+                    min: 0,
+                    max: 10000000,
+                    field: 'Giá nước',
+                  ),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _serviceFeeType,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Cách tính phí dịch vụ'),
                   items: ServiceBillingType.all
                       .map((t) => DropdownMenuItem(
@@ -273,11 +285,17 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
                     labelText: 'Phí dịch vụ (rác, wifi...)',
                     suffixText: '₫${ServiceBillingType.unitSuffix(_serviceFeeType)}',
                   ),
-                  validator: (v) => Validators.nonNegativeInt(v, field: 'Phí dịch vụ'),
+                  validator: (v) => Validators.intRange(
+                    v,
+                    min: 0,
+                    max: 50000000,
+                    field: 'Phí dịch vụ',
+                  ),
                 ),
                 const SectionTitle('Tài khoản ngân hàng & VietQR'),
                 DropdownButtonFormField<String>(
                   initialValue: _bankBin,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Ngân hàng nhận tiền',
                     prefixIcon: Padding(

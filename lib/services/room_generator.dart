@@ -15,6 +15,11 @@ class GeneratedRoomSpec {
   final int price;
   final double area;
   final int maxPeople;
+  final int? electricPrice;
+  final int? waterPrice;
+  final String? waterBillingType;
+  final int? serviceFee;
+  final String? serviceFeeType;
 
   const GeneratedRoomSpec({
     required this.name,
@@ -22,6 +27,11 @@ class GeneratedRoomSpec {
     required this.price,
     required this.area,
     required this.maxPeople,
+    this.electricPrice,
+    this.waterPrice,
+    this.waterBillingType,
+    this.serviceFee,
+    this.serviceFeeType,
   });
 }
 
@@ -29,8 +39,6 @@ class RoomGenerator {
   RoomGenerator._();
 
   /// Chia [totalRooms] đều vào [totalFloors] tầng một cách linh hoạt.
-  /// Ví dụ: 4 phòng, 2 tầng -> Tầng 1: 2 phòng, Tầng 2: 2 phòng.
-  /// 5 phòng, 2 tầng -> Tầng 1: 3 phòng, Tầng 2: 2 phòng.
   static List<int> distributeRoomsPerFloor({
     required int totalRooms,
     required int totalFloors,
@@ -54,19 +62,32 @@ class RoomGenerator {
     );
   }
 
-  /// Sinh danh sách cấu hình phòng mặc định.
+  /// Sinh danh sách cấu hình phòng cho nhiều tầng (chia đều từ [startFloor]).
   static List<GeneratedRoomSpec> generate({
     required int totalRooms,
     required int totalFloors,
     String prefix = 'P',
     RoomNamingStyle namingStyle = RoomNamingStyle.floorBased,
+    int startFloor = 1,
+    int startIndex = 1,
     int defaultPrice = 2500000,
     double defaultArea = 20,
     int defaultMaxPeople = 2,
+    int? electricPrice,
+    int? waterPrice,
+    String? waterBillingType,
+    int? serviceFee,
+    String? serviceFeeType,
   }) {
     final cleanPrefix = prefix.trim();
     if (cleanPrefix.isEmpty) {
       throw ArgumentError.value(prefix, 'prefix', 'Tiền tố không được để trống');
+    }
+    if (startFloor <= 0) {
+      throw ArgumentError.value(startFloor, 'startFloor', 'Phải lớn hơn 0');
+    }
+    if (startIndex <= 0) {
+      throw ArgumentError.value(startIndex, 'startIndex', 'Phải lớn hơn 0');
     }
     if (defaultPrice < 0) {
       throw ArgumentError.value(defaultPrice, 'defaultPrice', 'Giá phòng không được âm');
@@ -84,14 +105,15 @@ class RoomGenerator {
     );
 
     final result = <GeneratedRoomSpec>[];
-    var seq = 1;
+    var seq = startIndex;
 
     for (var f = 0; f < distribution.length; f++) {
-      final floorNumber = f + 1;
+      final floorNumber = startFloor + f;
       final countOnFloor = distribution[f];
-      for (var index = 1; index <= countOnFloor; index++) {
+      for (var i = 0; i < countOnFloor; i++) {
+        final roomIndexOnFloor = startIndex + i;
         final name = namingStyle == RoomNamingStyle.floorBased
-            ? '$cleanPrefix$floorNumber${index.toString().padLeft(2, '0')}'
+            ? '$cleanPrefix$floorNumber${roomIndexOnFloor.toString().padLeft(2, '0')}'
             : '$cleanPrefix${seq.toString().padLeft(2, '0')}';
         result.add(
           GeneratedRoomSpec(
@@ -100,6 +122,11 @@ class RoomGenerator {
             price: defaultPrice,
             area: defaultArea,
             maxPeople: defaultMaxPeople,
+            electricPrice: electricPrice,
+            waterPrice: waterPrice,
+            waterBillingType: waterBillingType,
+            serviceFee: serviceFee,
+            serviceFeeType: serviceFeeType,
           ),
         );
         seq++;
@@ -107,5 +134,39 @@ class RoomGenerator {
     }
 
     return result;
+  }
+
+  /// Sinh danh sách phòng cho 1 tầng cụ thể (dùng khi mở rộng thêm phòng vào tầng có sẵn).
+  static List<GeneratedRoomSpec> generateForFloor({
+    required int floor,
+    required int count,
+    String prefix = 'P',
+    RoomNamingStyle namingStyle = RoomNamingStyle.floorBased,
+    int startIndex = 1,
+    int defaultPrice = 2500000,
+    double defaultArea = 20,
+    int defaultMaxPeople = 2,
+    int? electricPrice,
+    int? waterPrice,
+    String? waterBillingType,
+    int? serviceFee,
+    String? serviceFeeType,
+  }) {
+    return generate(
+      totalRooms: count,
+      totalFloors: 1,
+      prefix: prefix,
+      namingStyle: namingStyle,
+      startFloor: floor,
+      startIndex: startIndex,
+      defaultPrice: defaultPrice,
+      defaultArea: defaultArea,
+      defaultMaxPeople: defaultMaxPeople,
+      electricPrice: electricPrice,
+      waterPrice: waterPrice,
+      waterBillingType: waterBillingType,
+      serviceFee: serviceFee,
+      serviceFeeType: serviceFeeType,
+    );
   }
 }

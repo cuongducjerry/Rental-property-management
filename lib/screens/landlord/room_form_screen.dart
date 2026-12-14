@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
+import '../../core/formatters.dart';
 import '../../core/validators.dart';
 import '../../models/room.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/room_provider.dart';
 import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
@@ -27,7 +29,12 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
   late final TextEditingController _maxPeople;
   late final TextEditingController _electric;
   late final TextEditingController _water;
+  late final TextEditingController _electricPrice;
+  late final TextEditingController _waterPrice;
+  late final TextEditingController _serviceFee;
   late final TextEditingController _note;
+  String? _waterBillingType;
+  String? _serviceFeeType;
   late String _status;
   bool _saving = false;
 
@@ -44,16 +51,50 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
     _maxPeople = TextEditingController(text: '${r?.maxPeople ?? 2}');
     _electric = TextEditingController(text: '${r?.electricIndex ?? 0}');
     _water = TextEditingController(text: '${r?.waterIndex ?? 0}');
+    _electricPrice = TextEditingController(
+      text: r?.electricPrice == null ? '' : '${r!.electricPrice}',
+    );
+    _waterPrice = TextEditingController(
+      text: r?.waterPrice == null ? '' : '${r!.waterPrice}',
+    );
+    _serviceFee = TextEditingController(
+      text: r?.serviceFee == null ? '' : '${r!.serviceFee}',
+    );
+    _waterBillingType = r?.waterBillingType;
+    _serviceFeeType = r?.serviceFeeType;
     _note = TextEditingController(text: r?.note ?? '');
     _status = r?.status ?? RoomStatus.vacant;
   }
 
   @override
   void dispose() {
-    for (final c in [_name, _floor, _area, _price, _maxPeople, _electric, _water, _note]) {
+    for (final c in [
+      _name,
+      _floor,
+      _area,
+      _price,
+      _maxPeople,
+      _electric,
+      _water,
+      _electricPrice,
+      _waterPrice,
+      _serviceFee,
+      _note,
+    ]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  int? _optionalInt(TextEditingController c) {
+    final t = c.text.trim();
+    if (t.isEmpty) return null;
+    return int.tryParse(t);
+  }
+
+  String? _validateOptionalInt(String? v, String field) {
+    if (v == null || v.trim().isEmpty) return null;
+    return Validators.nonNegativeInt(v, field: field);
   }
 
   Future<void> _save() async {
@@ -63,6 +104,9 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
 
     final provider = context.read<RoomProvider>();
     final area = double.parse(_area.text.trim().replaceAll(',', '.'));
+    final customElectricPrice = _optionalInt(_electricPrice);
+    final customWaterPrice = _optionalInt(_waterPrice);
+    final customServiceFee = _optionalInt(_serviceFee);
     String? error;
     if (_isEdit) {
       error = await provider.updateRoom(widget.room!, {
@@ -73,6 +117,11 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
         'maxPeople': int.parse(_maxPeople.text.trim()),
         'electricIndex': int.parse(_electric.text.trim()),
         'waterIndex': int.parse(_water.text.trim()),
+        'electricPrice': customElectricPrice,
+        'waterPrice': customWaterPrice,
+        'waterBillingType': _waterBillingType,
+        'serviceFee': customServiceFee,
+        'serviceFeeType': _serviceFeeType,
         'note': _note.text.trim(),
         if (!widget.room!.isOccupied) 'status': _status,
       });
@@ -85,6 +134,11 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
         maxPeople: int.parse(_maxPeople.text.trim()),
         electricIndex: int.parse(_electric.text.trim()),
         waterIndex: int.parse(_water.text.trim()),
+        electricPrice: customElectricPrice,
+        waterPrice: customWaterPrice,
+        waterBillingType: _waterBillingType,
+        serviceFee: customServiceFee,
+        serviceFeeType: _serviceFeeType,
         note: _note.text,
       );
     }
@@ -222,6 +276,97 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
                     onSelectionChanged: (s) => setState(() => _status = s.first),
                   ),
                 ],
+                const SizedBox(height: 12),
+                Card(
+                  child: ExpansionTile(
+                    initiallyExpanded: _isEdit && widget.room!.hasCustomPricing,
+                    title: const Text(
+                      'Giá điện, nước & dịch vụ riêng (tùy chọn)',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                    ),
+                    subtitle: Builder(
+                      builder: (context) {
+                        final landlord = context.watch<AuthProvider>().user;
+                        final defE = landlord?.electricPrice ?? Defaults.electricPrice;
+                        final defW = landlord?.waterPrice ?? Defaults.waterPrice;
+                        final defS = landlord?.serviceFee ?? Defaults.serviceFee;
+                        return Text(
+                          'Để trống sẽ dùng bảng giá trọ: Điện ${Formatters.vnd(defE)}, '
+                          'Nước ${Formatters.vnd(defW)}, DV ${Formatters.vnd(defS)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        );
+                      },
+                    ),
+                    childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                    children: [
+                      TextFormField(
+                        controller: _electricPrice,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Giá điện riêng (đ/kWh)',
+                          hintText: 'Để trống = theo cài đặt trọ',
+                        ),
+                        validator: (v) => _validateOptionalInt(v, 'Giá điện'),
+                      ),
+                      const SizedBox(height: 10),
+                      DropdownButtonFormField<String?>(
+                        initialValue: _waterBillingType,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Cách tính nước'),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Mặc định theo cài đặt trọ'),
+                          ),
+                          for (final t in WaterBillingType.all)
+                            DropdownMenuItem<String?>(
+                              value: t,
+                              child: Text(WaterBillingType.label(t)),
+                            ),
+                        ],
+                        onChanged: (v) => setState(() => _waterBillingType = v),
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _waterPrice,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Giá nước riêng (đ)',
+                          hintText: 'Để trống = theo cài đặt trọ',
+                        ),
+                        validator: (v) => _validateOptionalInt(v, 'Giá nước'),
+                      ),
+                      const SizedBox(height: 10),
+                      DropdownButtonFormField<String?>(
+                        initialValue: _serviceFeeType,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Cách tính phí dịch vụ'),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Mặc định theo cài đặt trọ'),
+                          ),
+                          for (final t in ServiceBillingType.all)
+                            DropdownMenuItem<String?>(
+                              value: t,
+                              child: Text(ServiceBillingType.label(t)),
+                            ),
+                        ],
+                        onChanged: (v) => setState(() => _serviceFeeType = v),
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _serviceFee,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Phí dịch vụ riêng (đ)',
+                          hintText: 'Để trống = theo cài đặt trọ',
+                        ),
+                        validator: (v) => _validateOptionalInt(v, 'Phí dịch vụ'),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _note,

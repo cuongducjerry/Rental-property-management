@@ -120,17 +120,22 @@ class InvoiceProvider extends BaseDataProvider {
     required String otherFeeNote,
   }) {
     final occupantCount = room.occupiedSlots > 0 ? room.occupiedSlots : 1;
+    final ePrice = room.effectiveElectricPrice(landlord);
+    final wPrice = room.effectiveWaterPrice(landlord);
+    final wType = room.effectiveWaterBillingType(landlord);
+    final sFee = room.effectiveServiceFee(landlord);
+    final sType = room.effectiveServiceFeeType(landlord);
     final breakdown = InvoiceCalculator.calculate(
       roomPrice: room.price,
       electricOld: electricOld,
       electricNew: electricNew,
-      electricPrice: landlord.electricPrice,
+      electricPrice: ePrice,
       waterOld: waterOld,
       waterNew: waterNew,
-      waterPrice: landlord.waterPrice,
-      waterBillingType: landlord.waterBillingType,
-      serviceFee: landlord.serviceFee,
-      serviceFeeType: landlord.serviceFeeType,
+      waterPrice: wPrice,
+      waterBillingType: wType,
+      serviceFee: sFee,
+      serviceFeeType: sType,
       occupantCount: occupantCount,
       otherFee: otherFee,
     );
@@ -146,13 +151,13 @@ class InvoiceProvider extends BaseDataProvider {
       roomPrice: room.price,
       electricOld: electricOld,
       electricNew: electricNew,
-      electricPrice: landlord.electricPrice,
+      electricPrice: ePrice,
       waterOld: waterOld,
       waterNew: waterNew,
-      waterPrice: landlord.waterPrice,
-      waterBillingType: landlord.waterBillingType,
-      serviceFee: landlord.serviceFee,
-      serviceFeeType: landlord.serviceFeeType,
+      waterPrice: wPrice,
+      waterBillingType: wType,
+      serviceFee: sFee,
+      serviceFeeType: sType,
       occupantCount: occupantCount,
       otherFee: otherFee,
       otherFeeNote: otherFeeNote.trim(),

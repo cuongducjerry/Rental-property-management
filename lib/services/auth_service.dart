@@ -257,6 +257,18 @@ class FirebaseAuthService implements AuthService {
       throw AuthException('Số điện thoại này đã được tài khoản khác sử dụng.');
     }
 
+    final userRoomId = userSnap.data()?['roomId'] as String?;
+    final activeResidents = await _db
+        .collection(Collections.residents)
+        .where('phone', isEqualTo: newPhone)
+        .get();
+    final usedInOtherRoom = activeResidents.docs.any(
+      (d) => (d.data()['roomId'] as String? ?? '') != (userRoomId ?? ''),
+    );
+    if (usedInOtherRoom) {
+      throw AuthException('Số điện thoại này đang cư trú ở một phòng trọ khác.');
+    }
+
     final batch = _db.batch();
     batch.update(_users.doc(uid), {...data, 'phone': newPhone});
     if (oldPhone != null && oldPhone.isNotEmpty) {

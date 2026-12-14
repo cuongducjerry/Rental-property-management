@@ -98,7 +98,10 @@ class MyRoomScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Chỉ số hiện tại: Điện ${room.electricIndex} kWh • Nước ${room.waterIndex} m³',
+                          room.effectiveWaterBillingType(landlord) ==
+                                  WaterBillingType.meter
+                              ? 'Chỉ số hiện tại: Điện ${room.electricIndex} kWh • Nước ${room.waterIndex} m³'
+                              : 'Chỉ số điện hiện tại: ${room.electricIndex} kWh',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.88),
                             fontSize: 12,
@@ -197,14 +200,14 @@ class MyRoomScreen extends StatelessWidget {
                           const Divider(height: 1),
                           InfoTile(
                             icon: AppIcon.bolt,
-                            text: 'Điện ${Formatters.vnd(landlord.electricPrice)}/kWh',
+                            text: 'Điện ${Formatters.vnd(room.effectiveElectricPrice(landlord))}/kWh',
                           ),
                           InfoTile(
                             icon: AppIcon.water,
-                            text: 'Nước ${Formatters.vnd(landlord.waterPrice)}'
-                                '${WaterBillingType.unitSuffix(landlord.waterBillingType)} • '
-                                'Dịch vụ ${Formatters.vnd(landlord.serviceFee)}'
-                                '${ServiceBillingType.unitSuffix(landlord.serviceFeeType)}',
+                            text: 'Nước ${Formatters.vnd(room.effectiveWaterPrice(landlord))}'
+                                '${WaterBillingType.unitSuffix(room.effectiveWaterBillingType(landlord))} • '
+                                'Dịch vụ ${Formatters.vnd(room.effectiveServiceFee(landlord))}'
+                                '${ServiceBillingType.unitSuffix(room.effectiveServiceFeeType(landlord))}',
                           ),
                           if (landlord.address.isNotEmpty)
                             InfoTile(icon: AppIcon.mapPin, text: landlord.address),

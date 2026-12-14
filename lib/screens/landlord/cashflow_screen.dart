@@ -29,6 +29,11 @@ class CashflowScreen extends StatelessWidget {
     final note = TextEditingController();
     var type = CashflowType.expense;
     var category = CashflowCategory.electricWater;
+    final monthDate = Formatters.monthFromKey(month);
+    final now = DateTime.now();
+    var occurredAt = (now.year == monthDate.year && now.month == monthDate.month)
+        ? now
+        : monthDate;
     var saving = false;
 
     await showModalBottomSheet<void>(
@@ -77,6 +82,7 @@ class CashflowScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: category,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Danh mục'),
                     items: CashflowCategory.all
                         .map((c) => DropdownMenuItem(
@@ -104,10 +110,32 @@ class CashflowScreen extends StatelessWidget {
                     decoration: const InputDecoration(
                       labelText: 'Số tiền (đ) *',
                     ),
-                    validator: (v) =>
-                        Validators.positiveInt(v, field: 'Số tiền'),
+                    validator: (v) => Validators.intRange(
+                      v,
+                      min: 1,
+                      max: 1000000000,
+                      field: 'Số tiền',
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.event_outlined),
+                    title: const Text('Ngày phát sinh'),
+                    subtitle: Text(Formatters.date(occurredAt)),
+                    trailing: const Text('Chọn ngày'),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: occurredAt,
+                        firstDate: DateTime(2024),
+                        lastDate: DateTime(2030),
+                      );
+                      if (picked != null) {
+                        setModalState(() => occurredAt = picked);
+                      }
+                    },
+                  ),
                   TextFormField(
                     controller: note,
                     decoration: const InputDecoration(labelText: 'Ghi chú'),
@@ -129,9 +157,9 @@ class CashflowScreen extends StatelessWidget {
                         category: category,
                         title: title.text.trim(),
                         amount: int.parse(amount.text.trim()),
-                        month: month,
+                        month: Formatters.monthKey(occurredAt),
                         note: note.text.trim(),
-                        occurredAt: now,
+                        occurredAt: occurredAt,
                         createdAt: now,
                       );
                       final err = await ctx.read<CashflowProvider>().addEntry(entry);
@@ -316,7 +344,10 @@ class CashflowScreen extends StatelessWidget {
                             final ok = await confirmDialog(
                               context,
                               title: 'Xóa giao dịch',
-                              message: 'Xóa "${e.title}" khỏi sổ thu chi?',
+                              message: e.maintenanceId != null
+                                  ? 'Giao dịch này được đồng bộ từ mục Bảo trì trọ. '
+                                      'Xóa "${e.title}" khỏi sổ thu chi?'
+                                  : 'Xóa "${e.title}" khỏi sổ thu chi?',
                             );
                             if (ok && context.mounted) {
                               await context.read<CashflowProvider>().deleteEntry(e.id);
@@ -355,12 +386,16 @@ class _MetricCard extends StatelessWidget {
           children: [
             Text(label, style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 6),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: color,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
               ),
             ),
           ],

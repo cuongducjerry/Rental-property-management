@@ -71,8 +71,10 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
 
   InvoiceBreakdown? _preview(AppUser? landlord) {
     if (landlord == null) return null;
-    final waterType = widget.editing?.waterBillingType ?? landlord.waterBillingType;
-    final serviceType = widget.editing?.serviceFeeType ?? landlord.serviceFeeType;
+    final waterType =
+        widget.editing?.waterBillingType ?? widget.room.effectiveWaterBillingType(landlord);
+    final serviceType =
+        widget.editing?.serviceFeeType ?? widget.room.effectiveServiceFeeType(landlord);
     final occupantCount = widget.editing?.occupantCount ??
         (widget.room.occupiedSlots > 0 ? widget.room.occupiedSlots : 1);
     final isMeterWater = waterType == WaterBillingType.meter;
@@ -81,12 +83,15 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         roomPrice: widget.editing?.roomPrice ?? widget.room.price,
         electricOld: _int(_electricOld),
         electricNew: _int(_electricNew),
-        electricPrice: widget.editing?.electricPrice ?? landlord.electricPrice,
+        electricPrice:
+            widget.editing?.electricPrice ?? widget.room.effectiveElectricPrice(landlord),
         waterOld: isMeterWater ? _int(_waterOld) : widget.room.waterIndex,
         waterNew: isMeterWater ? _int(_waterNew) : widget.room.waterIndex,
-        waterPrice: widget.editing?.waterPrice ?? landlord.waterPrice,
+        waterPrice:
+            widget.editing?.waterPrice ?? widget.room.effectiveWaterPrice(landlord),
         waterBillingType: waterType,
-        serviceFee: widget.editing?.serviceFee ?? landlord.serviceFee,
+        serviceFee:
+            widget.editing?.serviceFee ?? widget.room.effectiveServiceFee(landlord),
         serviceFeeType: serviceType,
         occupantCount: occupantCount,
         otherFee: _int(_otherFee) < 0 ? 0 : _int(_otherFee),
@@ -111,8 +116,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
 
     final landlord = context.read<AuthProvider>().user;
     final waterType = widget.editing?.waterBillingType ??
-        landlord?.waterBillingType ??
-        WaterBillingType.meter;
+        widget.room.effectiveWaterBillingType(landlord);
     final isMeterWater = waterType == WaterBillingType.meter;
     final eOld = _int(_electricOld);
     final eNew = _int(_electricNew);
@@ -246,8 +250,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                   ],
                 ),
                 if ((widget.editing?.waterBillingType ??
-                        landlord?.waterBillingType ??
-                        WaterBillingType.meter) ==
+                        widget.room.effectiveWaterBillingType(landlord)) ==
                     WaterBillingType.meter) ...[
                   const SectionTitle('Chỉ số nước (m³)'),
                   Row(
@@ -279,8 +282,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       title: Text(
                         WaterBillingType.label(
                           widget.editing?.waterBillingType ??
-                              landlord?.waterBillingType ??
-                              WaterBillingType.meter,
+                              widget.room.effectiveWaterBillingType(landlord),
                         ),
                       ),
                       subtitle: const Text('Tự động tính theo cấu hình của khu trọ, không cần nhập chỉ số.'),

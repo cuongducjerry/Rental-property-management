@@ -7,6 +7,7 @@ import '../../core/validators.dart';
 import '../../models/maintenance_record.dart';
 import '../../models/room.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/cashflow_provider.dart';
 import '../../providers/maintenance_provider.dart';
 import '../../providers/room_provider.dart';
 import '../../widgets/app_svg_icon.dart';
@@ -31,7 +32,12 @@ class MaintenanceScreen extends StatelessWidget {
     var status = editing?.status ?? MaintenanceStatus.scheduled;
     var scheduledDate = editing?.scheduledDate ?? DateTime.now();
     var notifyTenants = editing?.notifyTenants ?? true;
-    var recordExpense = (editing?.cost ?? 0) > 0;
+    final hasSyncedExpense = editing != null &&
+        context
+            .read<CashflowProvider>()
+            .entries
+            .any((e) => e.id == 'maint_${editing.id}');
+    var recordExpense = editing != null ? hasSyncedExpense : false;
     var saving = false;
 
     await showModalBottomSheet<void>(
@@ -71,6 +77,7 @@ class MaintenanceScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String?>(
                     initialValue: selectedRoomId,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Phạm vi'),
                     items: [
                       const DropdownMenuItem<String?>(
@@ -91,6 +98,7 @@ class MaintenanceScreen extends StatelessWidget {
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: status,
+                          isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Trạng thái'),
                           items: MaintenanceStatus.all
                               .map((s) => DropdownMenuItem(
@@ -111,8 +119,12 @@ class MaintenanceScreen extends StatelessWidget {
                           decoration: const InputDecoration(
                             labelText: 'Chi phí (đ)',
                           ),
-                          validator: (v) =>
-                              Validators.nonNegativeInt(v, field: 'Chi phí'),
+                          validator: (v) => Validators.intRange(
+                            v,
+                            min: 0,
+                            max: 1000000000,
+                            field: 'Chi phí',
+                          ),
                         ),
                       ),
                     ],

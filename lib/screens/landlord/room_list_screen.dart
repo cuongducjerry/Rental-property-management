@@ -9,6 +9,7 @@ import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/responsive_layout.dart';
 import '../common/notifications_screen.dart';
+import 'batch_room_form_screen.dart';
 import 'room_detail_screen.dart';
 import 'room_form_screen.dart';
 
@@ -21,6 +22,54 @@ class RoomListScreen extends StatefulWidget {
 
 class _RoomListScreenState extends State<RoomListScreen> {
   bool _groupByFloor = true;
+
+  void _openAddOptions() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.add_home_outlined),
+                title: const Text(
+                  'Thêm 1 phòng',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Nhập chi tiết cho từng phòng riêng lẻ'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RoomFormScreen()),
+                  );
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.layers_outlined),
+                title: const Text(
+                  'Thêm hàng loạt phòng',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Tạo nhanh nhiều phòng theo tầng hoặc thêm tiếp tầng'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const BatchRoomFormScreen()),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,9 +91,7 @@ class _RoomListScreenState extends State<RoomListScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const RoomFormScreen()),
-        ),
+        onPressed: _openAddOptions,
         icon: const AppSvgIcon(AppIcon.plus, color: Colors.white, size: 18),
         label: const Text('Thêm phòng'),
       ),

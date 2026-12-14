@@ -53,8 +53,11 @@ class _BatchInvoiceScreenState extends State<BatchInvoiceScreen> {
 
   int? _previewRoom(Room r, int electricPrice, int waterPrice, int serviceFee) {
     final landlord = context.read<AuthProvider>().user;
-    final waterType = landlord?.waterBillingType ?? WaterBillingType.meter;
-    final serviceType = landlord?.serviceFeeType ?? ServiceBillingType.perRoom;
+    final waterType = r.effectiveWaterBillingType(landlord);
+    final serviceType = r.effectiveServiceFeeType(landlord);
+    final ePrice = r.effectiveElectricPrice(landlord);
+    final wPrice = r.effectiveWaterPrice(landlord);
+    final sFee = r.effectiveServiceFee(landlord);
     final occupantCount = r.occupiedSlots > 0 ? r.occupiedSlots : 1;
     final isMeterWater = waterType == WaterBillingType.meter;
     final eNew = int.tryParse(_eCtrl[r.id]?.text.trim() ?? '');
@@ -71,23 +74,30 @@ class _BatchInvoiceScreenState extends State<BatchInvoiceScreen> {
       roomPrice: r.price,
       electricOld: r.electricIndex,
       electricNew: eNew,
-      electricPrice: electricPrice,
+      electricPrice: ePrice,
       waterOld: r.waterIndex,
       waterNew: wNew,
-      waterPrice: waterPrice,
+      waterPrice: wPrice,
       waterBillingType: waterType,
-      serviceFee: serviceFee,
+      serviceFee: sFee,
       serviceFeeType: serviceType,
       occupantCount: occupantCount,
     ).total;
   }
 
   Future<void> _submitAll(List<Room> pendingRooms) async {
+    final landlord = context.read<AuthProvider>().user;
     final drafts = <BatchInvoiceDraft>[];
     for (final r in pendingRooms) {
+      final isMeterWater = r.effectiveWaterBillingType(landlord) == WaterBillingType.meter;
       final eNew = int.tryParse(_eCtrl[r.id]?.text.trim() ?? '');
-      final wNew = int.tryParse(_wCtrl[r.id]?.text.trim() ?? '');
-      if (eNew == null || wNew == null || eNew < r.electricIndex || wNew < r.waterIndex) {
+      final wNew = isMeterWater
+          ? int.tryParse(_wCtrl[r.id]?.text.trim() ?? '')
+          : r.waterIndex;
+      if (eNew == null ||
+          wNew == null ||
+          eNew < r.electricIndex ||
+          (isMeterWater && wNew < r.waterIndex)) {
         showSnack(
           context,
           'Chỉ số điện/nước phòng ${r.name} không hợp lệ (số mới phải ≥ số cũ).',
@@ -240,14 +250,30 @@ class _BatchInvoiceScreenState extends State<BatchInvoiceScreen> {
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
-                                      child: TextField(
-                                        controller: _wCtrl[r.id],
-                                        keyboardType: TextInputType.number,
-                                        decoration: InputDecoration(
-                                          labelText: 'Nước mới (cũ ${r.waterIndex})',
-                                          isDense: true,
-                                        ),
-                                      ),
+                                      child: r.effectiveWaterBillingType(landlord) ==
+                                              WaterBillingType.meter
+                                          ? TextField(
+                                              controller: _wCtrl[r.id],
+                                              keyboardType: TextInputType.number,
+                                              decoration: InputDecoration(
+                                                labelText: 'Nước mới (cũ ${r.waterIndex})',
+                                                isDense: true,
+                                              ),
+                                            )
+                                          : InputDecorator(
+                                              decoration: const InputDecoration(
+                                                labelText: 'Tiền nước',
+                                                isDense: true,
+                                              ),
+                                              child: Text(
+                                                WaterBillingType.label(
+                                                  r.effectiveWaterBillingType(landlord),
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context).textTheme.bodySmall,
+                                              ),
+                                            ),
                                     ),
                                   ],
                                 ),

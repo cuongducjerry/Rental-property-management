@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/constants.dart';
+import 'app_user.dart';
 import 'model_utils.dart';
 
 class RoomTenantInfo {
@@ -46,6 +47,11 @@ class Room {
   final String inviteCode;
   final int electricIndex;
   final int waterIndex;
+  final int? electricPrice;
+  final int? waterPrice;
+  final String? waterBillingType;
+  final int? serviceFee;
+  final String? serviceFeeType;
   final String note;
   final DateTime createdAt;
 
@@ -66,9 +72,36 @@ class Room {
     required this.inviteCode,
     this.electricIndex = 0,
     this.waterIndex = 0,
+    this.electricPrice,
+    this.waterPrice,
+    this.waterBillingType,
+    this.serviceFee,
+    this.serviceFeeType,
     this.note = '',
     required this.createdAt,
   });
+
+  bool get hasCustomPricing =>
+      electricPrice != null ||
+      waterPrice != null ||
+      waterBillingType != null ||
+      serviceFee != null ||
+      serviceFeeType != null;
+
+  int effectiveElectricPrice(AppUser? landlord) =>
+      electricPrice ?? landlord?.electricPrice ?? Defaults.electricPrice;
+
+  int effectiveWaterPrice(AppUser? landlord) =>
+      waterPrice ?? landlord?.waterPrice ?? Defaults.waterPrice;
+
+  String effectiveWaterBillingType(AppUser? landlord) =>
+      waterBillingType ?? landlord?.waterBillingType ?? WaterBillingType.meter;
+
+  int effectiveServiceFee(AppUser? landlord) =>
+      serviceFee ?? landlord?.serviceFee ?? Defaults.serviceFee;
+
+  String effectiveServiceFeeType(AppUser? landlord) =>
+      serviceFeeType ?? landlord?.serviceFeeType ?? ServiceBillingType.perRoom;
 
   int get occupiedSlots => tenantIds.isNotEmpty
       ? tenantIds.length
@@ -148,6 +181,11 @@ class Room {
       inviteCode: map['inviteCode'] as String? ?? '',
       electricIndex: readInt(map['electricIndex']),
       waterIndex: readInt(map['waterIndex']),
+      electricPrice: readIntOrNull(map['electricPrice']),
+      waterPrice: readIntOrNull(map['waterPrice']),
+      waterBillingType: map['waterBillingType'] as String?,
+      serviceFee: readIntOrNull(map['serviceFee']),
+      serviceFeeType: map['serviceFeeType'] as String?,
       note: map['note'] as String? ?? '',
       createdAt: readDate(map['createdAt']),
     );
@@ -170,6 +208,11 @@ class Room {
       'inviteCode': inviteCode,
       'electricIndex': electricIndex,
       'waterIndex': waterIndex,
+      'electricPrice': electricPrice,
+      'waterPrice': waterPrice,
+      'waterBillingType': waterBillingType,
+      'serviceFee': serviceFee,
+      'serviceFeeType': serviceFeeType,
       'note': note,
       'createdAt': Timestamp.fromDate(createdAt),
     };

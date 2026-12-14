@@ -163,7 +163,23 @@ class RoomDetailScreen extends StatelessWidget {
                     InfoRow(label: 'Diện tích', value: '${room.area.toStringAsFixed(1)} m²'),
                     InfoRow(label: 'Số người đang ở', value: '${room.occupiedSlots}/${room.maxPeople}'),
                     InfoRow(label: 'Chỉ số điện hiện tại', value: '${room.electricIndex} kWh'),
-                    InfoRow(label: 'Chỉ số nước hiện tại', value: '${room.waterIndex} m³'),
+                    if (room.effectiveWaterBillingType(context.read<AuthProvider>().user) ==
+                        WaterBillingType.meter)
+                      InfoRow(label: 'Chỉ số nước hiện tại', value: '${room.waterIndex} m³'),
+                    InfoRow(
+                      label: 'Đơn giá điện${room.electricPrice != null ? ' (riêng)' : ''}',
+                      value: '${Formatters.vnd(room.effectiveElectricPrice(context.read<AuthProvider>().user))}/kWh',
+                    ),
+                    InfoRow(
+                      label: 'Đơn giá nước${room.waterPrice != null || room.waterBillingType != null ? ' (riêng)' : ''}',
+                      value: '${Formatters.vnd(room.effectiveWaterPrice(context.read<AuthProvider>().user))}'
+                          '${WaterBillingType.unitSuffix(room.effectiveWaterBillingType(context.read<AuthProvider>().user))}',
+                    ),
+                    InfoRow(
+                      label: 'Phí dịch vụ${room.serviceFee != null || room.serviceFeeType != null ? ' (riêng)' : ''}',
+                      value: '${Formatters.vnd(room.effectiveServiceFee(context.read<AuthProvider>().user))}'
+                          '${ServiceBillingType.unitSuffix(room.effectiveServiceFeeType(context.read<AuthProvider>().user))}',
+                    ),
                     if (room.note.isNotEmpty) InfoRow(label: 'Ghi chú', value: room.note),
                   ],
                 ),

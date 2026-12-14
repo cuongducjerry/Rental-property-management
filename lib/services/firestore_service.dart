@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/constants.dart';
 import '../core/formatters.dart';
+import '../core/validators.dart';
 import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../models/cashflow_entry.dart';
@@ -91,6 +92,11 @@ class FirestoreService {
     required int maxPeople,
     required int electricIndex,
     required int waterIndex,
+    int? electricPrice,
+    int? waterPrice,
+    String? waterBillingType,
+    int? serviceFee,
+    String? serviceFeeType,
     String note = '',
   }) async {
     final ref = _rooms.doc();
@@ -106,6 +112,11 @@ class FirestoreService {
       inviteCode: code,
       electricIndex: electricIndex,
       waterIndex: waterIndex,
+      electricPrice: electricPrice,
+      waterPrice: waterPrice,
+      waterBillingType: waterBillingType,
+      serviceFee: serviceFee,
+      serviceFeeType: serviceFeeType,
       note: note.trim(),
       createdAt: DateTime.now(),
     );
@@ -144,6 +155,11 @@ class FirestoreService {
           price: spec.price,
           maxPeople: spec.maxPeople,
           inviteCode: code,
+          electricPrice: spec.electricPrice,
+          waterPrice: spec.waterPrice,
+          waterBillingType: spec.waterBillingType,
+          serviceFee: spec.serviceFee,
+          serviceFeeType: spec.serviceFeeType,
           createdAt: now,
         );
         batch.set(ref, room.toMap());
@@ -233,9 +249,37 @@ class FirestoreService {
     if (roomId.isEmpty) {
       throw ServiceException('Mã phòng không hợp lệ.');
     }
+    if (tenant.phone.isNotEmpty) {
+      final normalizedPhone = Validators.normalizePhone(tenant.phone);
+      final activeResidents = await _residents
+          .where('phone', isEqualTo: normalizedPhone)
+          .get();
+      final inOtherRoom = activeResidents.docs.any(
+        (d) => (d.data()['roomId'] as String? ?? '') != roomId,
+      );
+      if (inOtherRoom) {
+        throw ServiceException(
+          'Số điện thoại $normalizedPhone đang cư trú ở một phòng trọ khác. '
+          'Vui lòng trả phòng cũ trước khi tham gia phòng mới.',
+        );
+      }
+    }
     final roomRef = _rooms.doc(roomId);
 
     return _db.runTransaction<Room>((tx) async {
+      final userSnap = await tx.get(_users.doc(tenant.uid));
+      final userData = userSnap.data();
+      if (userData != null) {
+        final role = userData['role'] as String? ?? UserRole.tenant;
+        if (role != UserRole.tenant) {
+          throw ServiceException('Chỉ tài khoản người thuê mới được tham gia phòng.');
+        }
+        final currentRoomId = userData['roomId'] as String?;
+        if (currentRoomId != null && currentRoomId.isNotEmpty) {
+          throw ServiceException('Bạn đang ở một phòng khác. Hãy trả phòng cũ trước.');
+        }
+      }
+
       final snap = await tx.get(roomRef);
       if (!snap.exists || snap.data() == null) {
         throw ServiceException('Phòng không còn tồn tại.');
@@ -345,6 +389,18 @@ class FirestoreService {
         }
       }
     } else {
+      final departingPhones = room.effectiveTenants
+          .where((t) => targetIds.contains(t.uid))
+          .map((t) => Validators.normalizePhone(t.phone))
+          .where((p) => p.isNotEmpty)
+          .toSet();
+      for (final doc in landlordResidents.docs) {
+        final data = doc.data();
+        final rPhone = Validators.normalizePhone(data['phone'] as String? ?? '');
+        if (data['roomId'] == room.id && departingPhones.contains(rPhone)) {
+          batch.delete(doc.reference);
+        }
+      }
       final nextPrimary = remainingTenants.first;
       batch.update(_rooms.doc(room.id), {
         'tenantId': nextPrimary.uid,
@@ -596,6 +652,48 @@ class FirestoreService {
     await batch.commit();
   }
 
+  Future<void> createLandlordIssue({
+    required AppUser landlord,
+    Room? room,
+    required String title,
+    required String description,
+    required String priority,
+  }) async {
+    final now = DateTime.now();
+    final ref = _issues.doc();
+    final issue = IssueReport(
+      id: ref.id,
+      landlordId: landlord.uid,
+      tenantId: room?.tenantId ?? landlord.uid,
+      tenantName: room != null && room.isOccupied
+          ? (room.tenantName ?? landlord.name)
+          : '${landlord.name} (Chủ trọ)',
+      roomId: room?.id ?? '',
+      roomName: room?.name ?? 'Khu vực chung',
+      title: title.trim(),
+      description: description.trim(),
+      priority: priority,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final batch = _db.batch();
+    batch.set(ref, issue.toMap());
+    if (room != null && room.isOccupied) {
+      for (final uid in room.effectiveTenantIds) {
+        batch.set(
+          _notifications.doc(),
+          _notificationData(
+            userId: uid,
+            title: 'Ghi nhận sự cố - phòng ${room.name}',
+            body: '[${IssuePriority.label(priority)}] ${issue.title}',
+            type: NotificationType.issue,
+          ),
+        );
+      }
+    }
+    await batch.commit();
+  }
+
   Future<void> updateIssueStatus(
     IssueReport issue,
     String status,
@@ -689,8 +787,62 @@ class FirestoreService {
       .map(_mapResidents);
 
   Future<void> addResident(RoomResident resident) async {
+    final normalizedPhone = Validators.normalizePhone(resident.phone);
+    final normalizedCccd = resident.cccd.trim();
+
+    final byPhone = await _residents
+        .where('phone', isEqualTo: normalizedPhone)
+        .get();
+    if (byPhone.docs.isNotEmpty) {
+      final sameRoom = byPhone.docs.any(
+        (d) => d.data()['roomId'] == resident.roomId,
+      );
+      throw ServiceException(
+        sameRoom
+            ? 'Số điện thoại $normalizedPhone đã có trong phòng này.'
+            : 'Số điện thoại $normalizedPhone đang cư trú ở một phòng trọ khác.',
+      );
+    }
+
+    if (normalizedCccd.isNotEmpty) {
+      final byCccd = await _residents
+          .where('cccd', isEqualTo: normalizedCccd)
+          .get();
+      if (byCccd.docs.isNotEmpty) {
+        throw ServiceException(
+          'Số CCCD $normalizedCccd đang được đăng ký cư trú ở một phòng khác.',
+        );
+      }
+    }
+
+    final phoneIdx =
+        await _db.collection(Collections.phoneIndex).doc(normalizedPhone).get();
+    final existingUid = phoneIdx.data()?['uid'] as String?;
+    if (existingUid != null && existingUid.isNotEmpty) {
+      final uSnap = await _users.doc(existingUid).get();
+      final uRoomId = uSnap.data()?['roomId'] as String?;
+      if (uRoomId != null &&
+          uRoomId.isNotEmpty &&
+          uRoomId != resident.roomId) {
+        throw ServiceException(
+          'Số điện thoại $normalizedPhone đang thuê ở một phòng trọ khác.',
+        );
+      }
+    }
+
+    final cleanResident = RoomResident(
+      id: resident.id,
+      landlordId: resident.landlordId,
+      roomId: resident.roomId,
+      tenantId: resident.tenantId,
+      fullName: resident.fullName.trim(),
+      phone: normalizedPhone,
+      cccd: normalizedCccd,
+      relationship: resident.relationship.trim(),
+      createdAt: resident.createdAt,
+    );
     final ref = _residents.doc();
-    await ref.set(resident.toMap());
+    await ref.set(cleanResident.toMap());
   }
 
   Future<void> updateResident(String id, Map<String, dynamic> data) =>
@@ -914,6 +1066,8 @@ class FirestoreService {
           createdAt: DateTime.now(),
         ).toMap(),
       );
+    } else if (!isNew) {
+      batch.delete(_cashflow.doc('maint_${ref.id}'));
     }
 
     if (isNew && record.notifyTenants && tenantIdsToNotify.isNotEmpty) {

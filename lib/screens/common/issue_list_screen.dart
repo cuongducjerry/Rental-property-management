@@ -39,15 +39,13 @@ class IssueListScreen extends StatelessWidget {
         title: const Text('Sự cố & sửa chữa'),
         actions: const [NotificationBell()],
       ),
-      floatingActionButton: isLandlord
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ReportIssueScreen()),
-              ),
-              icon: const AppSvgIcon(AppIcon.plus, color: Colors.white, size: 18),
-              label: const Text('Báo sự cố'),
-            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ReportIssueScreen()),
+        ),
+        icon: const AppSvgIcon(AppIcon.plus, color: Colors.white, size: 18),
+        label: Text(isLandlord ? 'Thêm sự cố' : 'Báo sự cố'),
+      ),
       body: ResponsiveCenter(
         maxWidth: 920,
         child: Column(
