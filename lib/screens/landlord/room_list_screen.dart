@@ -12,8 +12,15 @@ import '../common/notifications_screen.dart';
 import 'room_detail_screen.dart';
 import 'room_form_screen.dart';
 
-class RoomListScreen extends StatelessWidget {
+class RoomListScreen extends StatefulWidget {
   const RoomListScreen({super.key});
+
+  @override
+  State<RoomListScreen> createState() => _RoomListScreenState();
+}
+
+class _RoomListScreenState extends State<RoomListScreen> {
+  bool _groupByFloor = true;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +30,16 @@ class RoomListScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text('Phòng (${provider.totalRooms})'),
-        actions: const [NotificationBell()],
+        actions: [
+          IconButton(
+            tooltip: _groupByFloor ? 'Xem dạng lưới' : 'Nhóm theo tầng',
+            onPressed: () => setState(() => _groupByFloor = !_groupByFloor),
+            icon: Icon(
+              _groupByFloor ? Icons.grid_view_outlined : Icons.layers_outlined,
+            ),
+          ),
+          const NotificationBell(),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).push(
@@ -66,26 +82,28 @@ class RoomListScreen extends StatelessWidget {
                               ? 'Chưa có phòng nào.\nBấm "Thêm phòng" để bắt đầu.'
                               : 'Không tìm thấy phòng phù hợp',
                         )
-                      : LayoutBuilder(
-                          builder: (context, constraints) {
-                            final cols = constraints.maxWidth >= 980
-                                ? 3
-                                : constraints.maxWidth >= 620
-                                    ? 2
-                                    : 1;
-                            return GridView.builder(
-                              padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
-                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: cols,
-                                mainAxisExtent: 118,
-                                crossAxisSpacing: 10,
-                                mainAxisSpacing: 6,
-                              ),
-                              itemCount: rooms.length,
-                              itemBuilder: (context, index) => _RoomCard(room: rooms[index]),
-                            );
-                          },
-                        ),
+                      : _groupByFloor
+                          ? _FloorGroupedRoomList(rooms: rooms)
+                          : LayoutBuilder(
+                              builder: (context, constraints) {
+                                final cols = constraints.maxWidth >= 980
+                                    ? 3
+                                    : constraints.maxWidth >= 620
+                                        ? 2
+                                        : 1;
+                                return GridView.builder(
+                                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
+                                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: cols,
+                                    mainAxisExtent: 118,
+                                    crossAxisSpacing: 10,
+                                    mainAxisSpacing: 6,
+                                  ),
+                                  itemCount: rooms.length,
+                                  itemBuilder: (context, index) => _RoomCard(room: rooms[index]),
+                                );
+                              },
+                            ),
             ),
           ],
         ),
@@ -161,6 +179,80 @@ class _RoomCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FloorGroupedRoomList extends StatelessWidget {
+  final List<Room> rooms;
+  const _FloorGroupedRoomList({required this.rooms});
+
+  @override
+  Widget build(BuildContext context) {
+    final byFloor = <int, List<Room>>{};
+    for (final r in rooms) {
+      byFloor.putIfAbsent(r.floor, () => []).add(r);
+    }
+    final floors = byFloor.keys.toList()..sort();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = constraints.maxWidth >= 980
+            ? 3
+            : constraints.maxWidth >= 620
+                ? 2
+                : 1;
+        return ListView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
+          itemCount: floors.length,
+          itemBuilder: (context, idx) {
+            final floor = floors[idx];
+            final floorRooms = byFloor[floor]!;
+            final occupied = floorRooms.where((r) => r.isOccupied).length;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.layers_outlined,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Tầng $floor',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '($occupied/${floorRooms.length} đang thuê)',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    mainAxisExtent: 118,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 6,
+                  ),
+                  itemCount: floorRooms.length,
+                  itemBuilder: (_, i) => _RoomCard(room: floorRooms[i]),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

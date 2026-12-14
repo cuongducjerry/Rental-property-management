@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/constants.dart';
 import '../../core/formatters.dart';
 import '../../models/room.dart';
 import '../../providers/auth_provider.dart';
@@ -51,9 +52,19 @@ class _BatchInvoiceScreenState extends State<BatchInvoiceScreen> {
   }
 
   int? _previewRoom(Room r, int electricPrice, int waterPrice, int serviceFee) {
+    final landlord = context.read<AuthProvider>().user;
+    final waterType = landlord?.waterBillingType ?? WaterBillingType.meter;
+    final serviceType = landlord?.serviceFeeType ?? ServiceBillingType.perRoom;
+    final occupantCount = r.occupiedSlots > 0 ? r.occupiedSlots : 1;
+    final isMeterWater = waterType == WaterBillingType.meter;
     final eNew = int.tryParse(_eCtrl[r.id]?.text.trim() ?? '');
-    final wNew = int.tryParse(_wCtrl[r.id]?.text.trim() ?? '');
-    if (eNew == null || wNew == null || eNew < r.electricIndex || wNew < r.waterIndex) {
+    final wNew = isMeterWater
+        ? int.tryParse(_wCtrl[r.id]?.text.trim() ?? '')
+        : r.waterIndex;
+    if (eNew == null ||
+        wNew == null ||
+        eNew < r.electricIndex ||
+        (isMeterWater && wNew < r.waterIndex)) {
       return null;
     }
     return InvoiceCalculator.calculate(
@@ -64,7 +75,10 @@ class _BatchInvoiceScreenState extends State<BatchInvoiceScreen> {
       waterOld: r.waterIndex,
       waterNew: wNew,
       waterPrice: waterPrice,
+      waterBillingType: waterType,
       serviceFee: serviceFee,
+      serviceFeeType: serviceType,
+      occupantCount: occupantCount,
     ).total;
   }
 

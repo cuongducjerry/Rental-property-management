@@ -50,5 +50,17 @@ service cloud.firestore {
     match /chats/{chatId}/messages/{messageId} {
       allow read, create, update, delete: if signedIn();
     }
+
+    match /cashflow/{entryId} {
+      allow read, create, update, delete: if signedIn();
+    }
+
+    match /house_rules/{ruleId} {
+      allow read, create, update, delete: if signedIn();
+    }
+
+    match /maintenances/{maintenanceId} {
+      allow read, create, update, delete: if signedIn();
+    }
   }
 }

@@ -17,7 +17,10 @@ class AppUser {
   final double? longitude;
   final int electricPrice;
   final int waterPrice;
+  final String waterBillingType;
   final int serviceFee;
+  final String serviceFeeType;
+  final bool onboardingCompleted;
   final String bankInfo;
   final String bankBin;
   final String bankAccount;
@@ -39,7 +42,10 @@ class AppUser {
     this.longitude,
     this.electricPrice = Defaults.electricPrice,
     this.waterPrice = Defaults.waterPrice,
+    this.waterBillingType = WaterBillingType.meter,
     this.serviceFee = Defaults.serviceFee,
+    this.serviceFeeType = ServiceBillingType.perRoom,
+    this.onboardingCompleted = false,
     this.bankInfo = '',
     this.bankBin = '',
     this.bankAccount = '',
@@ -54,6 +60,8 @@ class AppUser {
   bool get hasRoom => roomId != null && roomId!.isNotEmpty;
   bool get hasLocation => latitude != null && longitude != null;
   bool get hasVietQr => bankBin.isNotEmpty && bankAccount.isNotEmpty;
+  bool get needsOnboarding =>
+      isLandlord && !onboardingCompleted && houseName.trim().isEmpty;
 
   String get displayBankInfo {
     if (hasVietQr) {
@@ -79,7 +87,11 @@ class AppUser {
       longitude: readDoubleOrNull(map['longitude']),
       electricPrice: readInt(map['electricPrice'], Defaults.electricPrice),
       waterPrice: readInt(map['waterPrice'], Defaults.waterPrice),
+      waterBillingType: map['waterBillingType'] as String? ?? WaterBillingType.meter,
       serviceFee: readInt(map['serviceFee'], Defaults.serviceFee),
+      serviceFeeType: map['serviceFeeType'] as String? ?? ServiceBillingType.perRoom,
+      onboardingCompleted: map['onboardingCompleted'] as bool? ??
+          ((map['houseName'] as String? ?? '').trim().isNotEmpty),
       bankInfo: map['bankInfo'] as String? ?? '',
       bankBin: map['bankBin'] as String? ?? '',
       bankAccount: map['bankAccount'] as String? ?? '',
@@ -103,7 +115,10 @@ class AppUser {
       'longitude': longitude,
       'electricPrice': electricPrice,
       'waterPrice': waterPrice,
+      'waterBillingType': waterBillingType,
       'serviceFee': serviceFee,
+      'serviceFeeType': serviceFeeType,
+      'onboardingCompleted': onboardingCompleted,
       'bankInfo': displayBankInfo,
       'bankBin': bankBin,
       'bankAccount': bankAccount,

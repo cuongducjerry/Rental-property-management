@@ -165,4 +165,44 @@ class Validators {
     }
     return null;
   }
+
+  static String? houseName(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Vui lòng nhập tên nhà trọ';
+    if (trimmed.length < 3 || trimmed.length > 80) {
+      return 'Tên nhà trọ phải từ 3–80 ký tự';
+    }
+    if (!RegExp(r'[A-Za-zÀ-ỹ]').hasMatch(trimmed)) {
+      return 'Tên nhà trọ phải chứa chữ cái hợp lệ';
+    }
+    return null;
+  }
+
+  static String? address(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Vui lòng nhập địa chỉ nhà trọ';
+    if (trimmed.length < 10 || trimmed.length > 200) {
+      return 'Địa chỉ phải từ 10–200 ký tự (số nhà/đường, phường/xã, quận/tỉnh)';
+    }
+    if (!RegExp(r'[A-Za-zÀ-ỹ]').hasMatch(trimmed)) {
+      return 'Địa chỉ không hợp lệ';
+    }
+    final words = trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.length < 3) {
+      return 'Địa chỉ quá ngắn, vui lòng nhập rõ đường/phường/quận';
+    }
+    if (RegExp(r'(.)\1{4,}').hasMatch(trimmed)) {
+      return 'Địa chỉ chứa ký tự lặp bất thường';
+    }
+    return null;
+  }
+
+  static String? roomPrefix(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Vui lòng nhập tiền tố phòng';
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,6}$').hasMatch(trimmed)) {
+      return 'Tiền tố gồm 1–6 ký tự chữ/số (VD: P, A, PH)';
+    }
+    return null;
+  }
 }

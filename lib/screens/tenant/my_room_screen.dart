@@ -15,7 +15,9 @@ import '../../widgets/house_map.dart';
 import '../../widgets/responsive_layout.dart';
 import '../common/chat_screen.dart';
 import '../common/contract_detail_screen.dart';
+import '../common/house_rules_screen.dart';
 import '../common/invoice_detail_screen.dart';
+import '../common/maintenance_screen.dart';
 import '../common/map_screen.dart';
 import '../common/notifications_screen.dart';
 import '../common/residents_screen.dart';
@@ -199,11 +201,33 @@ class MyRoomScreen extends StatelessWidget {
                           ),
                           InfoTile(
                             icon: AppIcon.water,
-                            text: 'Nước ${Formatters.vnd(landlord.waterPrice)}/m³ • '
-                                'Phí dịch vụ ${Formatters.vnd(landlord.serviceFee)}/tháng',
+                            text: 'Nước ${Formatters.vnd(landlord.waterPrice)}'
+                                '${WaterBillingType.unitSuffix(landlord.waterBillingType)} • '
+                                'Dịch vụ ${Formatters.vnd(landlord.serviceFee)}'
+                                '${ServiceBillingType.unitSuffix(landlord.serviceFeeType)}',
                           ),
                           if (landlord.address.isNotEmpty)
                             InfoTile(icon: AppIcon.mapPin, text: landlord.address),
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: const Icon(Icons.menu_book_outlined),
+                            title: const Text('Sổ quy định nhà trọ'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => const HouseRulesScreen()),
+                            ),
+                          ),
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: const Icon(Icons.build_outlined),
+                            title: const Text('Lịch bảo trì khu trọ'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => const MaintenanceScreen()),
+                            ),
+                          ),
                         ],
                       ),
                     ),

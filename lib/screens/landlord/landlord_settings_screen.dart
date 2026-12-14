@@ -5,10 +5,12 @@ import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/validators.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/location_service.dart';
 import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/responsive_layout.dart';
 import '../common/map_screen.dart';
+import 'landlord_onboarding_screen.dart';
 
 class LandlordSettingsScreen extends StatefulWidget {
   const LandlordSettingsScreen({super.key});
@@ -30,6 +32,9 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
   late final TextEditingController _sepayToken;
   String? _bankBin;
   LatLng? _location;
+  late String _waterBillingType;
+  late String _serviceFeeType;
+  bool _locating = false;
 
   @override
   void initState() {
@@ -45,6 +50,8 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
     _bankInfoFallback = TextEditingController(text: u.bankInfo);
     _sepayToken = TextEditingController(text: u.sepayToken);
     _bankBin = u.bankBin.isNotEmpty ? u.bankBin : null;
+    _waterBillingType = u.waterBillingType;
+    _serviceFeeType = u.serviceFeeType;
     if (u.hasLocation) _location = LatLng(u.latitude!, u.longitude!);
   }
 
@@ -64,6 +71,27 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _detectGps() async {
+    setState(() => _locating = true);
+    try {
+      final res = await LocationService.detectCurrentLocation();
+      if (!mounted) return;
+      setState(() {
+        _location = res.coordinates;
+        if (res.suggestedAddress != null && res.suggestedAddress!.isNotEmpty) {
+          _address.text = res.suggestedAddress!;
+        }
+      });
+      showSnack(context, 'Đã cập nhật định vị GPS từ thiết bị.');
+    } on LocationException catch (e) {
+      if (mounted) showSnack(context, e.message, error: true);
+    } catch (_) {
+      if (mounted) showSnack(context, 'Không thể lấy GPS lúc này.', error: true);
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
   Future<void> _pickLocation() async {
@@ -90,7 +118,10 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
       'address': _address.text.trim(),
       'electricPrice': int.parse(_electric.text.trim()),
       'waterPrice': int.parse(_water.text.trim()),
+      'waterBillingType': _waterBillingType,
       'serviceFee': int.parse(_service.text.trim()),
+      'serviceFeeType': _serviceFeeType,
+      'onboardingCompleted': true,
       'bankBin': bin,
       'bankAccount': acc,
       'bankOwner': owner,
@@ -125,27 +156,58 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
                 TextFormField(
                   controller: _houseName,
                   decoration: const InputDecoration(labelText: 'Tên nhà trọ'),
-                  validator: (v) => Validators.required(v, field: 'Tên nhà trọ'),
+                  validator: Validators.houseName,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _address,
-                  decoration: const InputDecoration(labelText: 'Địa chỉ'),
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Địa chỉ chi tiết'),
+                  validator: Validators.address,
                 ),
-                const SizedBox(height: 12),
-                Card(
-                  child: ListTile(
-                    leading: const AppSvgIcon(AppIcon.mapPin),
-                    title: const Text('Vị trí trên bản đồ'),
-                    subtitle: Text(
-                      _location == null
-                          ? 'Chưa chọn - người thuê sẽ không xem được bản đồ'
-                          : '${_location!.latitude.toStringAsFixed(5)}, '
-                              '${_location!.longitude.toStringAsFixed(5)}',
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _locating ? null : _detectGps,
+                        icon: _locating
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.my_location_outlined),
+                        label: Text(_locating ? 'Đang định vị...' : 'Lấy GPS máy'),
+                      ),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _pickLocation,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _pickLocation,
+                        icon: const Icon(Icons.map_outlined),
+                        label: const Text('Chọn bản đồ'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_location != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Tọa độ đã lưu: ${_location!.latitude.toStringAsFixed(5)}, '
+                    '${_location!.longitude.toStringAsFixed(5)}',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
+                ],
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const LandlordOnboardingScreen(allowBack: true),
+                    ),
+                  ),
+                  icon: const Icon(Icons.auto_fix_high_outlined),
+                  label: const Text('Mở trình tạo phòng hàng loạt & thiết lập nhanh'),
                 ),
                 const SectionTitle('Bảng giá dịch vụ'),
                 TextFormField(
@@ -162,13 +224,27 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
                   validator: (v) => Validators.nonNegativeInt(v, field: 'Giá điện'),
                 ),
                 const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _waterBillingType,
+                  decoration: const InputDecoration(labelText: 'Cách tính tiền nước'),
+                  items: WaterBillingType.all
+                      .map((t) => DropdownMenuItem(
+                            value: t,
+                            child: Text(WaterBillingType.label(t)),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => _waterBillingType = v);
+                  },
+                ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _water,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Giá nước',
-                    suffixText: '₫ / m³',
-                    prefixIcon: Padding(
+                    suffixText: '₫${WaterBillingType.unitSuffix(_waterBillingType)}',
+                    prefixIcon: const Padding(
                       padding: EdgeInsets.all(12),
                       child: AppSvgIcon(AppIcon.water, size: 20),
                     ),
@@ -176,12 +252,26 @@ class _LandlordSettingsScreenState extends State<LandlordSettingsScreen> {
                   validator: (v) => Validators.nonNegativeInt(v, field: 'Giá nước'),
                 ),
                 const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _serviceFeeType,
+                  decoration: const InputDecoration(labelText: 'Cách tính phí dịch vụ'),
+                  items: ServiceBillingType.all
+                      .map((t) => DropdownMenuItem(
+                            value: t,
+                            child: Text(ServiceBillingType.label(t)),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => _serviceFeeType = v);
+                  },
+                ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _service,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Phí dịch vụ (rác, wifi...)',
-                    suffixText: '₫ / tháng',
+                    suffixText: '₫${ServiceBillingType.unitSuffix(_serviceFeeType)}',
                   ),
                   validator: (v) => Validators.nonNegativeInt(v, field: 'Phí dịch vụ'),
                 ),

@@ -1,6 +1,7 @@
 import '../core/constants.dart';
 import '../models/app_user.dart';
 import '../models/room.dart';
+import '../services/room_generator.dart';
 import 'base_data_provider.dart';
 
 class RoomProvider extends BaseDataProvider {
@@ -103,6 +104,30 @@ class RoomProvider extends BaseDataProvider {
           waterIndex: waterIndex,
           note: note,
         ));
+  }
+
+  Future<String?> addRoomsBatch(List<GeneratedRoomSpec> specs) {
+    final user = currentUser;
+    if (user == null) return Future.value('Bạn chưa đăng nhập');
+    final existing = _rooms.map((r) => r.name.trim().toLowerCase()).toSet();
+    final filtered = specs
+        .where((s) => !existing.contains(s.name.trim().toLowerCase()))
+        .toList();
+    if (filtered.isEmpty) {
+      return Future.value('Tất cả tên phòng trong danh sách đã tồn tại');
+    }
+    return guard(() => service.addRoomsBatch(
+          landlordId: user.uid,
+          specs: filtered,
+        ));
+  }
+
+  List<String> get allOccupiedTenantIds {
+    final ids = <String>{};
+    for (final room in _rooms) {
+      ids.addAll(room.effectiveTenantIds);
+    }
+    return ids.toList();
   }
 
   Future<String?> updateRoom(Room room, Map<String, dynamic> data) {

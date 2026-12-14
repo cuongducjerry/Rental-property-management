@@ -226,7 +226,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       electricCost: invoice.electricCost,
       waterUsage: invoice.waterUsage,
       waterCost: invoice.waterCost,
-      serviceFee: invoice.serviceFee,
+      waterBillingType: invoice.waterBillingType,
+      serviceFee: invoice.effectiveServiceFee,
+      serviceFeeType: invoice.serviceFeeType,
+      occupantCount: invoice.occupantCount,
       otherFee: invoice.otherFee,
     );
     final isLandlord = user.isLandlord;

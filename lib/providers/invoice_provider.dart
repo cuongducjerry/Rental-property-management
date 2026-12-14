@@ -119,6 +119,7 @@ class InvoiceProvider extends BaseDataProvider {
     required int otherFee,
     required String otherFeeNote,
   }) {
+    final occupantCount = room.occupiedSlots > 0 ? room.occupiedSlots : 1;
     final breakdown = InvoiceCalculator.calculate(
       roomPrice: room.price,
       electricOld: electricOld,
@@ -127,7 +128,10 @@ class InvoiceProvider extends BaseDataProvider {
       waterOld: waterOld,
       waterNew: waterNew,
       waterPrice: landlord.waterPrice,
+      waterBillingType: landlord.waterBillingType,
       serviceFee: landlord.serviceFee,
+      serviceFeeType: landlord.serviceFeeType,
+      occupantCount: occupantCount,
       otherFee: otherFee,
     );
     return Invoice(
@@ -146,7 +150,10 @@ class InvoiceProvider extends BaseDataProvider {
       waterOld: waterOld,
       waterNew: waterNew,
       waterPrice: landlord.waterPrice,
+      waterBillingType: landlord.waterBillingType,
       serviceFee: landlord.serviceFee,
+      serviceFeeType: landlord.serviceFeeType,
+      occupantCount: occupantCount,
       otherFee: otherFee,
       otherFeeNote: otherFeeNote.trim(),
       total: breakdown.total,
@@ -242,7 +249,10 @@ class InvoiceProvider extends BaseDataProvider {
         waterOld: waterOld,
         waterNew: waterNew,
         waterPrice: original.waterPrice,
+        waterBillingType: original.waterBillingType,
         serviceFee: original.serviceFee,
+        serviceFeeType: original.serviceFeeType,
+        occupantCount: original.occupantCount,
         otherFee: otherFee,
       );
       final updated = Invoice(
@@ -261,7 +271,10 @@ class InvoiceProvider extends BaseDataProvider {
         waterOld: waterOld,
         waterNew: waterNew,
         waterPrice: original.waterPrice,
+        waterBillingType: original.waterBillingType,
         serviceFee: original.serviceFee,
+        serviceFeeType: original.serviceFeeType,
+        occupantCount: original.occupantCount,
         otherFee: otherFee,
         otherFeeNote: otherFeeNote.trim(),
         total: breakdown.total,

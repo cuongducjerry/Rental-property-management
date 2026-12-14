@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../core/constants.dart';
 import '../core/formatters.dart';
 import '../services/invoice_calculator.dart';
 import 'common_widgets.dart';
 
-/// Bang chi tiet tien phong (dung khi lap hoa don va xem hoa don).
+/// Bảng chi tiết tiền phòng (dùng khi lập hóa đơn và xem hóa đơn).
 class InvoiceBreakdownView extends StatelessWidget {
   final InvoiceBreakdown breakdown;
   final int electricPrice;
@@ -19,6 +20,25 @@ class InvoiceBreakdownView extends StatelessWidget {
     this.otherFeeNote = '',
   });
 
+  String _waterLabel(InvoiceBreakdown b) {
+    switch (b.waterBillingType) {
+      case WaterBillingType.fixedPerRoom:
+        return 'Nước (cố định/phòng)';
+      case WaterBillingType.fixedPerPerson:
+        return 'Nước (${b.occupantCount} người × ${Formatters.vnd(waterPrice)})';
+      default:
+        return 'Nước: ${b.waterUsage} m³ × ${Formatters.vnd(waterPrice)}';
+    }
+  }
+
+  String _serviceLabel(InvoiceBreakdown b) {
+    if (b.serviceFeeType == ServiceBillingType.perPerson) {
+      final unit = b.occupantCount > 0 ? b.serviceFee ~/ b.occupantCount : b.serviceFee;
+      return 'Phí dịch vụ (${b.occupantCount} người × ${Formatters.vnd(unit)})';
+    }
+    return 'Phí dịch vụ (theo phòng)';
+  }
+
   @override
   Widget build(BuildContext context) {
     final b = breakdown;
@@ -30,10 +50,10 @@ class InvoiceBreakdownView extends StatelessWidget {
           value: Formatters.vnd(b.electricCost),
         ),
         InfoRow(
-          label: 'Nước: ${b.waterUsage} m³ × ${Formatters.vnd(waterPrice)}',
+          label: _waterLabel(b),
           value: Formatters.vnd(b.waterCost),
         ),
-        InfoRow(label: 'Phí dịch vụ', value: Formatters.vnd(b.serviceFee)),
+        InfoRow(label: _serviceLabel(b), value: Formatters.vnd(b.serviceFee)),
         if (b.otherFee > 0)
           InfoRow(
             label: otherFeeNote.isEmpty ? 'Phí khác' : 'Phí khác ($otherFeeNote)',

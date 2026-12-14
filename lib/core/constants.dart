@@ -14,6 +14,9 @@ class Collections {
   static const notifications = 'notifications';
   static const chats = 'chats';
   static const messages = 'messages';
+  static const cashflow = 'cashflow';
+  static const houseRules = 'house_rules';
+  static const maintenances = 'maintenances';
 }
 
 class UserRole {
@@ -140,6 +143,123 @@ class NotificationType {
   static const room = 'room';
   static const chat = 'chat';
   static const contract = 'contract';
+  static const maintenance = 'maintenance';
+}
+
+class WaterBillingType {
+  WaterBillingType._();
+
+  static const meter = 'meter';
+  static const fixedPerRoom = 'fixed_room';
+  static const fixedPerPerson = 'fixed_person';
+
+  static const all = [meter, fixedPerRoom, fixedPerPerson];
+
+  static String label(String type) {
+    switch (type) {
+      case fixedPerRoom:
+        return 'Cố định theo phòng';
+      case fixedPerPerson:
+        return 'Cố định theo người';
+      default:
+        return 'Tính theo khối (m³)';
+    }
+  }
+
+  static String unitSuffix(String type) {
+    switch (type) {
+      case fixedPerRoom:
+        return '/phòng/tháng';
+      case fixedPerPerson:
+        return '/người/tháng';
+      default:
+        return '/m³';
+    }
+  }
+}
+
+class ServiceBillingType {
+  ServiceBillingType._();
+
+  static const perRoom = 'per_room';
+  static const perPerson = 'per_person';
+
+  static const all = [perRoom, perPerson];
+
+  static String label(String type) =>
+      type == perPerson ? 'Tính theo đầu người' : 'Cố định theo phòng';
+
+  static String unitSuffix(String type) =>
+      type == perPerson ? '/người/tháng' : '/phòng/tháng';
+}
+
+class CashflowType {
+  CashflowType._();
+
+  static const income = 'income';
+  static const expense = 'expense';
+
+  static const all = [income, expense];
+
+  static String label(String type) => type == income ? 'Khoản thu' : 'Khoản chi';
+}
+
+class CashflowCategory {
+  CashflowCategory._();
+
+  static const electricWater = 'electric_water';
+  static const maintenance = 'maintenance';
+  static const internet = 'internet';
+  static const cleaning = 'cleaning';
+  static const deposit = 'deposit';
+  static const other = 'other';
+
+  static const all = [
+    electricWater,
+    maintenance,
+    internet,
+    cleaning,
+    deposit,
+    other,
+  ];
+
+  static String label(String category) {
+    switch (category) {
+      case electricWater:
+        return 'Điện / Nước tổng';
+      case maintenance:
+        return 'Sửa chữa / Bảo trì';
+      case internet:
+        return 'Internet / Truyền hình';
+      case cleaning:
+        return 'Vệ sinh / Rác';
+      case deposit:
+        return 'Tiền cọc / Hoàn cọc';
+      default:
+        return 'Khác';
+    }
+  }
+}
+
+class MaintenanceStatus {
+  MaintenanceStatus._();
+
+  static const scheduled = 'scheduled';
+  static const inProgress = 'in_progress';
+  static const completed = 'completed';
+
+  static const all = [scheduled, inProgress, completed];
+
+  static String label(String status) {
+    switch (status) {
+      case inProgress:
+        return 'Đang thực hiện';
+      case completed:
+        return 'Đã hoàn thành';
+      default:
+        return 'Dự kiến';
+    }
+  }
 }
 
 class ValidationBounds {

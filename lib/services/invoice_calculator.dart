@@ -2,14 +2,19 @@
 /// nen de dang viet Unit Test).
 library;
 
+import '../core/constants.dart';
+
 /// Ket qua tinh tien chi tiet cua mot hoa don.
 class InvoiceBreakdown {
   final int roomPrice;
   final int electricUsage; // kWh
   final int electricCost;
-  final int waterUsage; // m3
+  final int waterUsage; // m3 (0 neu tinh co dinh)
   final int waterCost;
+  final String waterBillingType;
   final int serviceFee;
+  final String serviceFeeType;
+  final int occupantCount;
   final int otherFee;
 
   const InvoiceBreakdown({
@@ -18,7 +23,10 @@ class InvoiceBreakdown {
     required this.electricCost,
     required this.waterUsage,
     required this.waterCost,
+    this.waterBillingType = WaterBillingType.meter,
     required this.serviceFee,
+    this.serviceFeeType = ServiceBillingType.perRoom,
+    this.occupantCount = 1,
     required this.otherFee,
   });
 
@@ -29,15 +37,15 @@ class InvoiceBreakdown {
 class InvoiceCalculator {
   InvoiceCalculator._();
 
-  /// Tinh tien phong theo cong thuc:
+  /// Tinh tien phong theo cong thuc linh hoat:
   ///
   /// Tong = Gia phong
   ///      + (Chi so dien moi - cu) x Don gia dien
-  ///      + (Chi so nuoc moi - cu) x Don gia nuoc
-  ///      + Phi dich vu + Phi khac
+  ///      + Tien nuoc (theo khoi m3 / co dinh theo phong / co dinh theo nguoi)
+  ///      + Phi dich vu (theo phong / theo nguoi)
+  ///      + Phi khac
   ///
-  /// Nem [ArgumentError] neu du lieu khong hop le
-  /// (chi so moi nho hon chi so cu, hoac co gia tri am).
+  /// Nem [ArgumentError] neu du lieu khong hop le.
   static InvoiceBreakdown calculate({
     required int roomPrice,
     required int electricOld,
@@ -46,7 +54,10 @@ class InvoiceCalculator {
     required int waterOld,
     required int waterNew,
     required int waterPrice,
+    String waterBillingType = WaterBillingType.meter,
     int serviceFee = 0,
+    String serviceFeeType = ServiceBillingType.perRoom,
+    int occupantCount = 1,
     int otherFee = 0,
   }) {
     final values = {
@@ -65,31 +76,50 @@ class InvoiceCalculator {
         throw ArgumentError.value(entry.value, entry.key, 'Không được âm');
       }
     }
+    if (occupantCount <= 0) {
+      throw ArgumentError.value(occupantCount, 'occupantCount', 'Phải lớn hơn 0');
+    }
     if (electricNew < electricOld) {
       throw ArgumentError('Chỉ số điện mới ($electricNew) nhỏ hơn chỉ số cũ ($electricOld)');
     }
-    if (waterNew < waterOld) {
+    if (waterBillingType == WaterBillingType.meter && waterNew < waterOld) {
       throw ArgumentError('Chỉ số nước mới ($waterNew) nhỏ hơn chỉ số cũ ($waterOld)');
     }
 
     final electricUsage = electricNew - electricOld;
-    final waterUsage = waterNew - waterOld;
+    final waterUsage =
+        waterBillingType == WaterBillingType.meter ? (waterNew - waterOld) : 0;
+
+    final int waterCost;
+    switch (waterBillingType) {
+      case WaterBillingType.fixedPerRoom:
+        waterCost = waterPrice;
+      case WaterBillingType.fixedPerPerson:
+        waterCost = waterPrice * occupantCount;
+      default:
+        waterCost = waterUsage * waterPrice;
+    }
+
+    final effectiveServiceFee = serviceFeeType == ServiceBillingType.perPerson
+        ? serviceFee * occupantCount
+        : serviceFee;
 
     return InvoiceBreakdown(
       roomPrice: roomPrice,
       electricUsage: electricUsage,
       electricCost: electricUsage * electricPrice,
       waterUsage: waterUsage,
-      waterCost: waterUsage * waterPrice,
-      serviceFee: serviceFee,
+      waterCost: waterCost,
+      waterBillingType: waterBillingType,
+      serviceFee: effectiveServiceFee,
+      serviceFeeType: serviceFeeType,
+      occupantCount: occupantCount,
       otherFee: otherFee,
     );
   }
 
   /// Han dong tien: ngay [dueDay] cua thang ke tiep ky hoa don.
-  /// VD: hoa don thang 12/2026, dueDay = 5 -> han 05/01/2027.
   static DateTime dueDateFor(DateTime month, {int dueDay = 5}) {
-    // DateTime tu dong xu ly thang 13 -> thang 1 nam sau.
     return DateTime(month.year, month.month + 1, dueDay, 23, 59);
   }
 }

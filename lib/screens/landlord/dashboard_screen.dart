@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/cashflow_provider.dart';
 import '../../providers/contract_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../providers/issue_provider.dart';
@@ -10,8 +11,12 @@ import '../../providers/room_provider.dart';
 import '../../widgets/app_svg_icon.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/responsive_layout.dart';
+import '../common/house_rules_screen.dart';
+import '../common/maintenance_screen.dart';
 import '../common/notifications_screen.dart';
 import 'batch_invoice_screen.dart';
+import 'cashflow_screen.dart';
+import 'landlord_settings_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   final ValueChanged<int> onNavigate;
@@ -25,11 +30,13 @@ class DashboardScreen extends StatelessWidget {
     final invoices = context.watch<InvoiceProvider>();
     final issues = context.watch<IssueProvider>();
     final contracts = context.watch<ContractProvider>();
+    final cashflow = context.watch<CashflowProvider>();
     final scheme = Theme.of(context).colorScheme;
 
     final thisMonth = Formatters.monthKey(DateTime.now());
     final revenue = invoices.revenueOf(thisMonth);
     final billed = invoices.billedOf(thisMonth);
+    final cashSummary = cashflow.summaryFor(thisMonth, invoices.invoices);
     final chartData = invoices.revenueLastMonths();
 
     final needInvoice = rooms.rooms
@@ -190,6 +197,85 @@ class DashboardScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SectionTitle('Thu – Chi & Tiện ích'),
+                  Card(
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: scheme.primary.withValues(alpha: 0.12),
+                        child: Icon(Icons.account_balance_wallet_outlined,
+                            color: scheme.primary),
+                      ),
+                      title: const Text(
+                        'Thu – Chi tháng này',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        'Thu ${Formatters.vnd(cashSummary.totalIncome)} • '
+                        'Chi ${Formatters.vnd(cashSummary.totalExpense)}',
+                      ),
+                      trailing: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            Formatters.vnd(cashSummary.netProfit),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: cashSummary.netProfit >= 0
+                                  ? const Color(0xFF15803D)
+                                  : const Color(0xFFDC2626),
+                            ),
+                          ),
+                          const Text('Lãi ròng', style: TextStyle(fontSize: 11)),
+                        ],
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const CashflowScreen()),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  GridView.count(
+                    crossAxisCount: cols,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: cols == 4 ? 2.4 : 2.3,
+                    children: [
+                      _QuickActionTile(
+                        icon: Icons.account_balance_wallet_outlined,
+                        label: 'Thu – Chi',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const CashflowScreen()),
+                        ),
+                      ),
+                      _QuickActionTile(
+                        icon: Icons.build_outlined,
+                        label: 'Bảo trì trọ',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => const MaintenanceScreen()),
+                        ),
+                      ),
+                      _QuickActionTile(
+                        icon: Icons.menu_book_outlined,
+                        label: 'Sổ quy định',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => const HouseRulesScreen()),
+                        ),
+                      ),
+                      _QuickActionTile(
+                        icon: Icons.tune_outlined,
+                        label: 'Cài đặt trọ',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => const LandlordSettingsScreen()),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SectionTitle('Việc cần làm'),
                   Card(
                     child: Column(
@@ -340,6 +426,46 @@ class _RevenueChart extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _QuickActionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _QuickActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: scheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

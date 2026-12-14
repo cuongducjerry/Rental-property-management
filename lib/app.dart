@@ -3,14 +3,18 @@ import 'package:provider/provider.dart';
 
 import 'core/app_theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/cashflow_provider.dart';
 import 'providers/contract_provider.dart';
+import 'providers/house_rule_provider.dart';
 import 'providers/invoice_provider.dart';
 import 'providers/issue_provider.dart';
+import 'providers/maintenance_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/room_provider.dart';
 import 'providers/settings_provider.dart';
 import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/landlord/landlord_onboarding_screen.dart';
 import 'screens/landlord/landlord_shell.dart';
 import 'screens/tenant/join_room_screen.dart';
 import 'screens/tenant/tenant_shell.dart';
@@ -59,6 +63,18 @@ class SmartTroApp extends StatelessWidget {
           create: (_) => NotificationProvider(firestoreService),
           update: (_, auth, provider) => provider!..bindUser(auth.user),
         ),
+        ChangeNotifierProxyProvider<AuthProvider, CashflowProvider>(
+          create: (_) => CashflowProvider(firestoreService),
+          update: (_, auth, provider) => provider!..bindUser(auth.user),
+        ),
+        ChangeNotifierProxyProvider<AuthProvider, HouseRuleProvider>(
+          create: (_) => HouseRuleProvider(firestoreService),
+          update: (_, auth, provider) => provider!..bindUser(auth.user),
+        ),
+        ChangeNotifierProxyProvider<AuthProvider, MaintenanceProvider>(
+          create: (_) => MaintenanceProvider(firestoreService),
+          update: (_, auth, provider) => provider!..bindUser(auth.user),
+        ),
       ],
       child: Consumer<SettingsProvider>(
         builder: (context, s, _) => MaterialApp(
@@ -89,7 +105,13 @@ class AuthGate extends StatelessWidget {
       return _SplashScreen(onSignOut: auth.signOut);
     }
     if (user.isAdmin) return const AdminDashboardScreen();
-    if (user.isLandlord) return const LandlordShell();
+    if (user.isLandlord) {
+      final rooms = context.watch<RoomProvider>();
+      if (user.needsOnboarding && !rooms.isLoading && rooms.totalRooms == 0) {
+        return const LandlordOnboardingScreen();
+      }
+      return const LandlordShell();
+    }
     if (!user.hasRoom) return const JoinRoomScreen();
     return const TenantShell();
   }

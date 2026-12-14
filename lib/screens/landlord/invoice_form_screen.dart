@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/constants.dart';
 import '../../core/formatters.dart';
 import '../../core/validators.dart';
 import '../../models/app_user.dart';
@@ -70,16 +71,24 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
 
   InvoiceBreakdown? _preview(AppUser? landlord) {
     if (landlord == null) return null;
+    final waterType = widget.editing?.waterBillingType ?? landlord.waterBillingType;
+    final serviceType = widget.editing?.serviceFeeType ?? landlord.serviceFeeType;
+    final occupantCount = widget.editing?.occupantCount ??
+        (widget.room.occupiedSlots > 0 ? widget.room.occupiedSlots : 1);
+    final isMeterWater = waterType == WaterBillingType.meter;
     try {
       return InvoiceCalculator.calculate(
         roomPrice: widget.editing?.roomPrice ?? widget.room.price,
         electricOld: _int(_electricOld),
         electricNew: _int(_electricNew),
         electricPrice: widget.editing?.electricPrice ?? landlord.electricPrice,
-        waterOld: _int(_waterOld),
-        waterNew: _int(_waterNew),
+        waterOld: isMeterWater ? _int(_waterOld) : widget.room.waterIndex,
+        waterNew: isMeterWater ? _int(_waterNew) : widget.room.waterIndex,
         waterPrice: widget.editing?.waterPrice ?? landlord.waterPrice,
+        waterBillingType: waterType,
         serviceFee: widget.editing?.serviceFee ?? landlord.serviceFee,
+        serviceFeeType: serviceType,
+        occupantCount: occupantCount,
         otherFee: _int(_otherFee) < 0 ? 0 : _int(_otherFee),
       );
     } on ArgumentError {
@@ -100,10 +109,15 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
+    final landlord = context.read<AuthProvider>().user;
+    final waterType = widget.editing?.waterBillingType ??
+        landlord?.waterBillingType ??
+        WaterBillingType.meter;
+    final isMeterWater = waterType == WaterBillingType.meter;
     final eOld = _int(_electricOld);
     final eNew = _int(_electricNew);
-    final wOld = _int(_waterOld);
-    final wNew = _int(_waterNew);
+    final wOld = isMeterWater ? _int(_waterOld) : widget.room.waterIndex;
+    final wNew = isMeterWater ? _int(_waterNew) : widget.room.waterIndex;
 
     if (Validators.isAnomalousReading(
       electricOld: eOld,
@@ -231,28 +245,48 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                     ),
                   ],
                 ),
-                const SectionTitle('Chỉ số nước (m³)'),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _waterOld,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Số cũ'),
-                        validator: (v) => Validators.nonNegativeInt(v, field: 'Số cũ'),
+                if ((widget.editing?.waterBillingType ??
+                        landlord?.waterBillingType ??
+                        WaterBillingType.meter) ==
+                    WaterBillingType.meter) ...[
+                  const SectionTitle('Chỉ số nước (m³)'),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: _waterOld,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Số cũ'),
+                          validator: (v) => Validators.nonNegativeInt(v, field: 'Số cũ'),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _waterNew,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Số mới'),
-                        validator: (v) => Validators.meterReading(v, _int(_waterOld)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _waterNew,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Số mới'),
+                          validator: (v) => Validators.meterReading(v, _int(_waterOld)),
+                        ),
                       ),
+                    ],
+                  ),
+                ] else ...[
+                  const SectionTitle('Tiền nước'),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.water_drop_outlined),
+                      title: Text(
+                        WaterBillingType.label(
+                          widget.editing?.waterBillingType ??
+                              landlord?.waterBillingType ??
+                              WaterBillingType.meter,
+                        ),
+                      ),
+                      subtitle: const Text('Tự động tính theo cấu hình của khu trọ, không cần nhập chỉ số.'),
                     ),
-                  ],
-                ),
+                  ),
+                ],
                 const SectionTitle('Phí khác (nếu có)'),
                 Row(
                   children: [

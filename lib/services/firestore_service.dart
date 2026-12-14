@@ -4,11 +4,15 @@ import '../core/constants.dart';
 import '../core/formatters.dart';
 import '../models/app_notification.dart';
 import '../models/app_user.dart';
+import '../models/cashflow_entry.dart';
 import '../models/contract.dart';
+import '../models/house_rule.dart';
 import '../models/invoice.dart';
 import '../models/issue_report.dart';
+import '../models/maintenance_record.dart';
 import '../models/room.dart';
 import 'invite_code.dart';
+import 'room_generator.dart';
 
 class ServiceException implements Exception {
   final String message;
@@ -40,6 +44,12 @@ class FirestoreService {
       _db.collection(Collections.residents);
   CollectionReference<Map<String, dynamic>> get _notifications =>
       _db.collection(Collections.notifications);
+  CollectionReference<Map<String, dynamic>> get _cashflow =>
+      _db.collection(Collections.cashflow);
+  CollectionReference<Map<String, dynamic>> get _houseRules =>
+      _db.collection(Collections.houseRules);
+  CollectionReference<Map<String, dynamic>> get _maintenances =>
+      _db.collection(Collections.maintenances);
 
   Stream<AppUser?> userStream(String uid) {
     return _users.doc(uid).snapshots().map((snap) {
@@ -109,6 +119,44 @@ class FirestoreService {
       'status': RoomStatus.vacant,
     });
     await batch.commit();
+  }
+
+  /// Tạo hàng loạt phòng từ danh sách cấu hình (tối đa 500 ops / batch nên chia chunk).
+  Future<void> addRoomsBatch({
+    required String landlordId,
+    required List<GeneratedRoomSpec> specs,
+  }) async {
+    if (specs.isEmpty) return;
+    final now = DateTime.now();
+    // Mỗi phòng cần 2 writes (rooms + invite_codes), giữ chunk <= 200 phòng/batch.
+    for (var i = 0; i < specs.length; i += 200) {
+      final chunk = specs.sublist(i, i + 200 > specs.length ? specs.length : i + 200);
+      final batch = _db.batch();
+      for (final spec in chunk) {
+        final ref = _rooms.doc();
+        final code = InviteCode.generate();
+        final room = Room(
+          id: ref.id,
+          landlordId: landlordId,
+          name: spec.name,
+          floor: spec.floor,
+          area: spec.area,
+          price: spec.price,
+          maxPeople: spec.maxPeople,
+          inviteCode: code,
+          createdAt: now,
+        );
+        batch.set(ref, room.toMap());
+        batch.set(_inviteCodes.doc(code), {
+          'roomId': ref.id,
+          'landlordId': landlordId,
+          'maxPeople': spec.maxPeople,
+          'currentCount': 0,
+          'status': RoomStatus.vacant,
+        });
+      }
+      await batch.commit();
+    }
   }
 
   Future<void> updateRoom(Room room, Map<String, dynamic> data) async {
@@ -774,6 +822,122 @@ class FirestoreService {
         ),
       );
     }
+    await batch.commit();
+  }
+
+  // --- CASHFLOW (THU - CHI NGOÀI HÓA ĐƠN) ---
+  Stream<List<CashflowEntry>> landlordCashflow(String landlordId) {
+    return _cashflow
+        .where('landlordId', isEqualTo: landlordId)
+        .snapshots()
+        .map((q) {
+      final list =
+          q.docs.map((d) => CashflowEntry.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+      return list;
+    });
+  }
+
+  Future<void> addCashflowEntry(CashflowEntry entry) async {
+    final ref = _cashflow.doc();
+    await ref.set(entry.toMap());
+  }
+
+  Future<void> deleteCashflowEntry(String id) async {
+    await _cashflow.doc(id).delete();
+  }
+
+  // --- HOUSE RULES (SỔ QUY ĐỊNH NHÀ TRỌ) ---
+  Stream<List<HouseRule>> houseRulesOf(String landlordId) {
+    return _houseRules
+        .where('landlordId', isEqualTo: landlordId)
+        .snapshots()
+        .map((q) {
+      final list =
+          q.docs.map((d) => HouseRule.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => a.order.compareTo(b.order));
+      return list;
+    });
+  }
+
+  Future<void> saveHouseRule(HouseRule rule) async {
+    if (rule.id.isEmpty) {
+      await _houseRules.doc().set(rule.toMap());
+    } else {
+      await _houseRules.doc(rule.id).set(rule.toMap());
+    }
+  }
+
+  Future<void> deleteHouseRule(String id) async {
+    await _houseRules.doc(id).delete();
+  }
+
+  // --- MAINTENANCES (BẢO TRÌ TRỌ) ---
+  Stream<List<MaintenanceRecord>> maintenancesOf(String landlordId) {
+    return _maintenances
+        .where('landlordId', isEqualTo: landlordId)
+        .snapshots()
+        .map((q) {
+      final list =
+          q.docs.map((d) => MaintenanceRecord.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => b.scheduledDate.compareTo(a.scheduledDate));
+      return list;
+    });
+  }
+
+  Future<void> saveMaintenance({
+    required MaintenanceRecord record,
+    bool recordExpense = false,
+    List<String> tenantIdsToNotify = const [],
+  }) async {
+    final isNew = record.id.isEmpty;
+    final ref = isNew ? _maintenances.doc() : _maintenances.doc(record.id);
+    final batch = _db.batch();
+    batch.set(ref, record.toMap());
+
+    if (recordExpense && record.cost > 0) {
+      final month = Formatters.monthKey(record.scheduledDate);
+      final expenseRef = _cashflow.doc('maint_${ref.id}');
+      batch.set(
+        expenseRef,
+        CashflowEntry(
+          id: expenseRef.id,
+          landlordId: record.landlordId,
+          type: CashflowType.expense,
+          category: CashflowCategory.maintenance,
+          title: 'Bảo trì: ${record.title}',
+          amount: record.cost,
+          month: month,
+          note: record.scopeLabel,
+          maintenanceId: ref.id,
+          occurredAt: record.scheduledDate,
+          createdAt: DateTime.now(),
+        ).toMap(),
+      );
+    }
+
+    if (isNew && record.notifyTenants && tenantIdsToNotify.isNotEmpty) {
+      for (final uid in tenantIdsToNotify) {
+        batch.set(
+          _notifications.doc(),
+          _notificationData(
+            userId: uid,
+            title: 'Thông báo bảo trì: ${record.title}',
+            body:
+                '${record.scopeLabel} • Ngày ${Formatters.date(record.scheduledDate)}',
+            type: NotificationType.maintenance,
+          ),
+        );
+      }
+    }
+
+    await batch.commit();
+  }
+
+  Future<void> deleteMaintenance(String id) async {
+    final batch = _db.batch();
+    batch.delete(_maintenances.doc(id));
+    batch.delete(_cashflow.doc('maint_$id'));
     await batch.commit();
   }
 }
